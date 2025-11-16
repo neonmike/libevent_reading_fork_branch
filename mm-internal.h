@@ -31,7 +31,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
+// 未定义 EVENT__DISABLE_MM_REPLACEMENT，则会使用内部定义的内存管理函数。
 #ifndef EVENT__DISABLE_MM_REPLACEMENT
 /* Internal use only: Memory allocation functions. We give them nice short
  * mm_names for our own use, but make sure that the symbols have longer names
@@ -90,3 +90,4 @@ void event_mm_free_(void *p);
 #endif
 
 #endif
+//  封装了内存分配的跨平台性

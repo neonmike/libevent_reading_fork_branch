@@ -66,7 +66,9 @@ typedef void (*evconnlistener_errorcb)(struct evconnlistener *, void *);
 /** Flag: Indicates that we should set the close-on-exec flag, if possible */
 #define LEV_OPT_CLOSE_ON_EXEC		(1u<<2)
 /** Flag: Indicates that we should disable the timeout (if any) between when
- * this socket is closed and when we can listen again on the same port. */
+ * this socket is closed and when we can listen again on the same port. 
+ * libevent 库中用于设置 socket 选项的标志之一。它的目的是控制在 socket 被关闭后，是否可以立即重新绑定到同一个端口
+ * */
 #define LEV_OPT_REUSEABLE		(1u<<3)
 /** Flag: Indicates that the listener should be locked so it's safe to use
  * from multiple threadcs at once. */

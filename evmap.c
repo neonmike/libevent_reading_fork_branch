@@ -415,7 +415,7 @@ evmap_io_del_(struct event_base *base, evutil_socket_t fd, struct event *ev)
 
 	return (retval);
 }
-
+// 它用于通知 libevent 某个文件描述符上发生了活动事件并触发相关的事件回调。
 void
 evmap_io_active_(struct event_base *base, evutil_socket_t fd, short events)
 {
@@ -433,7 +433,7 @@ evmap_io_active_(struct event_base *base, evutil_socket_t fd, short events)
 		return;
 	LIST_FOREACH(ev, &ctx->events, ev_io_next) {
 		if (ev->ev_events & (events & ~EV_ET))
-			event_active_nolock_(ev, ev->ev_events & events, 1);
+			event_active_nolock_(ev, ev->ev_events & events, 1);  // 触发事件回调
 	}
 }
 

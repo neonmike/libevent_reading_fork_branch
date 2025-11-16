@@ -501,7 +501,7 @@ epoll_dispatch(struct event_base *base, struct timeval *tv)
 
 		if (!ev)
 			continue;
-
+		// 事件映射到 libevent 内部事件并通知处理：
 		evmap_io_active_(base, events[i].data.fd, ev | EV_ET);
 	}
 

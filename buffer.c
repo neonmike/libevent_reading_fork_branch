@@ -451,63 +451,73 @@ evbuffer_set_parent_(struct evbuffer *buf, struct bufferevent *bev)
 	buf->parent = bev;
 	EVBUFFER_UNLOCK(buf);
 }
-
 static void
 evbuffer_run_callbacks(struct evbuffer *buffer, int running_deferred)
 {
-	struct evbuffer_cb_entry *cbent, *next;
-	struct evbuffer_cb_info info;
-	size_t new_size;
-	ev_uint32_t mask, masked_val;
-	int clear = 1;
+    struct evbuffer_cb_entry *cbent, *next;  // 回调条目的当前项和下一项
+    struct evbuffer_cb_info info;  // 存储回调函数所需的信息
+    size_t new_size;  // 更新后的缓冲区大小
+    ev_uint32_t mask, masked_val;  // 用于匹配回调的标志位掩码
+    int clear = 1;  // 控制是否清零添加和删除的计数器
 
-	if (running_deferred) {
-		mask = EVBUFFER_CB_NODEFER|EVBUFFER_CB_ENABLED;
-		masked_val = EVBUFFER_CB_ENABLED;
-	} else if (buffer->deferred_cbs) {
-		mask = EVBUFFER_CB_NODEFER|EVBUFFER_CB_ENABLED;
-		masked_val = EVBUFFER_CB_NODEFER|EVBUFFER_CB_ENABLED;
-		/* Don't zero-out n_add/n_del, since the deferred callbacks
-		   will want to see them. */
-		clear = 0;
-	} else {
-		mask = EVBUFFER_CB_ENABLED;
-		masked_val = EVBUFFER_CB_ENABLED;
-	}
+    // 根据是否正在执行延期回调，设置不同的标志位掩码
+    if (running_deferred) {
+        mask = EVBUFFER_CB_NODEFER|EVBUFFER_CB_ENABLED;
+        masked_val = EVBUFFER_CB_ENABLED;
+    } else if (buffer->deferred_cbs) {
+        mask = EVBUFFER_CB_NODEFER|EVBUFFER_CB_ENABLED;
+        masked_val = EVBUFFER_CB_NODEFER|EVBUFFER_CB_ENABLED;
+        /* 延迟回调的情况下，不清零添加和删除计数，因为延期的回调需要看到这些值 */
+        clear = 0;
+    } else {
+        mask = EVBUFFER_CB_ENABLED;
+        masked_val = EVBUFFER_CB_ENABLED;
+    }
 
-	ASSERT_EVBUFFER_LOCKED(buffer);
+    ASSERT_EVBUFFER_LOCKED(buffer);  // 确保缓冲区已经加锁
 
-	if (LIST_EMPTY(&buffer->callbacks)) {
-		buffer->n_add_for_cb = buffer->n_del_for_cb = 0;
-		return;
-	}
-	if (buffer->n_add_for_cb == 0 && buffer->n_del_for_cb == 0)
-		return;
+    // 如果回调列表为空，或者添加和删除的计数器都为 0，直接返回
+    if (LIST_EMPTY(&buffer->callbacks)) {
+        buffer->n_add_for_cb = buffer->n_del_for_cb = 0;
+        return;
+    }
 
-	new_size = buffer->total_len;
-	info.orig_size = new_size + buffer->n_del_for_cb - buffer->n_add_for_cb;
-	info.n_added = buffer->n_add_for_cb;
-	info.n_deleted = buffer->n_del_for_cb;
-	if (clear) {
-		buffer->n_add_for_cb = 0;
-		buffer->n_del_for_cb = 0;
-	}
-	for (cbent = LIST_FIRST(&buffer->callbacks);
-	     cbent != LIST_END(&buffer->callbacks);
-	     cbent = next) {
-		/* Get the 'next' pointer now in case this callback decides
-		 * to remove itself or something. */
-		next = LIST_NEXT(cbent, next);
+    // 如果没有添加和删除的数据，直接返回
+    if (buffer->n_add_for_cb == 0 && buffer->n_del_for_cb == 0)
+        return;
 
-		if ((cbent->flags & mask) != masked_val)
-			continue;
+    // 计算新的缓冲区大小
+    new_size = buffer->total_len;
+    // 计算回调所需的信息：原始大小、添加的数据量、删除的数据量
+    info.orig_size = new_size + buffer->n_del_for_cb - buffer->n_add_for_cb;
+    info.n_added = buffer->n_add_for_cb;
+    info.n_deleted = buffer->n_del_for_cb;
 
-		if ((cbent->flags & EVBUFFER_CB_OBSOLETE))
-			cbent->cb.cb_obsolete(buffer,
-			    info.orig_size, new_size, cbent->cbarg);
-		else
-			cbent->cb.cb_func(buffer, &info, cbent->cbarg);
-	}
+    // 如果需要，清零添加和删除的数据量
+    if (clear) {
+        buffer->n_add_for_cb = 0;
+        buffer->n_del_for_cb = 0;
+    }
+
+    // 遍历回调列表，执行满足条件的回调
+    for (cbent = LIST_FIRST(&buffer->callbacks);
+         cbent != LIST_END(&buffer->callbacks);
+         cbent = next) {
+        // 保存下一项回调的指针，以防当前回调在执行时删除自己
+        next = LIST_NEXT(cbent, next);
+
+        // 如果当前回调的标志位与掩码不匹配，跳过该回调
+        if ((cbent->flags & mask) != masked_val)
+            continue;
+
+        // 如果回调已过时（OBSOLETE），调用过时回调函数
+        if ((cbent->flags & EVBUFFER_CB_OBSOLETE))
+            cbent->cb.cb_obsolete(buffer,
+                info.orig_size, new_size, cbent->cbarg);
+        else
+            // 否则，调用正常的回调函数
+            cbent->cb.cb_func(buffer, &info, cbent->cbarg);
+    }
 }
 
 void
@@ -526,8 +536,8 @@ evbuffer_invoke_callbacks_(struct evbuffer *buffer)
 			EVBUFFER_UNLOCK(buffer);
 		}
 	}
-
-	evbuffer_run_callbacks(buffer, 0);
+  // 运行实际的回调函数
+  evbuffer_run_callbacks(buffer, 0);
 }
 
 static void
@@ -1725,102 +1735,116 @@ done:
 #define EVBUFFER_CHAIN_MAX_AUTO_SIZE 4096
 
 /* Adds data to an event buffer */
-
 int
 evbuffer_add(struct evbuffer *buf, const void *data_in, size_t datlen)
 {
-	struct evbuffer_chain *chain, *tmp;
-	const unsigned char *data = data_in;
-	size_t remain, to_alloc;
-	int result = -1;
+    struct evbuffer_chain *chain, *tmp;
+    const unsigned char *data = data_in;
+    size_t remain, to_alloc;
+    int result = -1;
 
-	EVBUFFER_LOCK(buf);
+    // 锁定缓冲区，确保对缓冲区的操作是线程安全的
+    EVBUFFER_LOCK(buf);
 
-	if (buf->freeze_end) {
-		goto done;
-	}
-	/* Prevent buf->total_len overflow */
-	if (datlen > EV_SIZE_MAX - buf->total_len) {
-		goto done;
-	}
+    // 检查缓冲区是否被冻结，如果冻结则跳过数据添加
+    if (buf->freeze_end) {
+        goto done;
+    }
 
-	if (*buf->last_with_datap == NULL) {
-		chain = buf->last;
-	} else {
-		chain = *buf->last_with_datap;
-	}
+    // 防止缓冲区的 total_len 溢出
+    if (datlen > EV_SIZE_MAX - buf->total_len) {
+        goto done;
+    }
 
-	/* If there are no chains allocated for this buffer, allocate one
-	 * big enough to hold all the data. */
-	if (chain == NULL) {
-		chain = evbuffer_chain_new(datlen);
-		if (!chain)
-			goto done;
-		evbuffer_chain_insert(buf, chain);
-	}
+    // 获取当前缓冲区链（即存储数据的链）
+    if (*buf->last_with_datap == NULL) {
+        chain = buf->last;
+    } else {
+        chain = *buf->last_with_datap;
+    }
 
-	if ((chain->flags & EVBUFFER_IMMUTABLE) == 0) {
-		/* Always true for mutable buffers */
-		EVUTIL_ASSERT(chain->misalign >= 0 &&
-		    (ev_uint64_t)chain->misalign <= EVBUFFER_CHAIN_MAX);
-		remain = chain->buffer_len - (size_t)chain->misalign - chain->off;
-		if (remain >= datlen) {
-			/* there's enough space to hold all the data in the
-			 * current last chain */
-			memcpy(chain->buffer + chain->misalign + chain->off,
-			    data, datlen);
-			chain->off += datlen;
-			buf->total_len += datlen;
-			buf->n_add_for_cb += datlen;
-			goto out;
-		} else if (!CHAIN_PINNED(chain) &&
-		    evbuffer_chain_should_realign(chain, datlen)) {
-			/* we can fit the data into the misalignment */
-			evbuffer_chain_align(chain);
+    // 如果当前没有链，分配一个新的链
+    if (chain == NULL) {
+        chain = evbuffer_chain_new(datlen);
+        if (!chain)
+            goto done;
+        evbuffer_chain_insert(buf, chain);
+    }
 
-			memcpy(chain->buffer + chain->off, data, datlen);
-			chain->off += datlen;
-			buf->total_len += datlen;
-			buf->n_add_for_cb += datlen;
-			goto out;
-		}
-	} else {
-		/* we cannot write any data to the last chain */
-		remain = 0;
-	}
+    // 如果当前链是可变的，继续处理数据
+    if ((chain->flags & EVBUFFER_IMMUTABLE) == 0) {
+        EVUTIL_ASSERT(chain->misalign >= 0 &&
+            (ev_uint64_t)chain->misalign <= EVBUFFER_CHAIN_MAX);
+        
+        // 计算当前链的剩余空间
+        remain = chain->buffer_len - (size_t)chain->misalign - chain->off;
+        
+        // 如果剩余空间足够，直接写入数据
+        if (remain >= datlen) {
+            memcpy(chain->buffer + chain->misalign + chain->off,
+                data, datlen);
+            chain->off += datlen;
+            buf->total_len += datlen;
+            buf->n_add_for_cb += datlen;
+            goto out;
+        } else if (!CHAIN_PINNED(chain) &&  // 如果链未被固定，且允许重新对齐
+            evbuffer_chain_should_realign(chain, datlen)) {
+            // 对链进行重新对齐
+            evbuffer_chain_align(chain);
 
-	/* we need to add another chain */
-	to_alloc = chain->buffer_len;
-	if (to_alloc <= EVBUFFER_CHAIN_MAX_AUTO_SIZE/2)
-		to_alloc <<= 1;
-	if (datlen > to_alloc)
-		to_alloc = datlen;
-	tmp = evbuffer_chain_new(to_alloc);
-	if (tmp == NULL)
-		goto done;
+            // 写入数据到当前链
+            memcpy(chain->buffer + chain->off, data, datlen);
+            chain->off += datlen;
+            buf->total_len += datlen;
+            buf->n_add_for_cb += datlen;
+            goto out;
+        }
+    } else {
+        remain = 0;
+    }
 
-	if (remain) {
-		memcpy(chain->buffer + chain->misalign + chain->off,
-		    data, remain);
-		chain->off += remain;
-		buf->total_len += remain;
-		buf->n_add_for_cb += remain;
-	}
+    // 当前链无法容纳所有数据，需要分配新链
+    to_alloc = chain->buffer_len;
+    if (to_alloc <= EVBUFFER_CHAIN_MAX_AUTO_SIZE / 2)
+        to_alloc <<= 1; // 如果空间不足，翻倍扩展
+    if (datlen > to_alloc)
+        to_alloc = datlen;  // 如果数据大于链的空间，直接分配足够的空间
+    
+    // 创建新的链
+    tmp = evbuffer_chain_new(to_alloc);
+    if (tmp == NULL)
+        goto done;
 
-	data += remain;
-	datlen -= remain;
+    // 如果当前链有剩余空间，先写入剩余的数据
+    if (remain) {
+        memcpy(chain->buffer + chain->misalign + chain->off,
+            data, remain);
+        chain->off += remain;
+        buf->total_len += remain;
+        buf->n_add_for_cb += remain;
+    }
 
-	memcpy(tmp->buffer, data, datlen);
-	tmp->off = datlen;
-	evbuffer_chain_insert(buf, tmp);
-	buf->n_add_for_cb += datlen;
+    // 更新数据指针，处理剩余数据
+    data += remain;
+    datlen -= remain;
+
+    // 将剩余的数据写入新的链
+    memcpy(tmp->buffer, data, datlen);
+    tmp->off = datlen;
+    
+    // 将新的链插入到缓冲区中
+    evbuffer_chain_insert(buf, tmp);
+    buf->n_add_for_cb += datlen;
 
 out:
-	evbuffer_invoke_callbacks_(buf);
-	result = 0;
+    // 在数据添加完成后，调用回调
+    evbuffer_invoke_callbacks_(buf);
+    result = 0;
+
 done:
-	EVBUFFER_UNLOCK(buf);
-	return result;
+    // 解锁缓冲区
+    EVBUFFER_UNLOCK(buf);
+    return result;
 }
 
 int

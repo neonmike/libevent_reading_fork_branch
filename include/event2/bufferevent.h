@@ -115,7 +115,7 @@ struct bufferevent
 {}
 #endif
 ;
-struct event_base;
+struct event_base; // 前向声明
 struct evbuffer;
 struct sockaddr;
 

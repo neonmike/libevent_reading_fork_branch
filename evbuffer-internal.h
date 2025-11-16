@@ -96,7 +96,7 @@ struct evbuffer {
 	 * is the first chain, or it is NULL, then the last_with_datap pointer
 	 * is &buf->first.
 	 */
-	struct evbuffer_chain **last_with_datap;
+	struct evbuffer_chain **last_with_datap;// 最后一个仍然存在内容的链表
 
 	/** Total amount of bytes stored in all chains.*/
 	size_t total_len;
@@ -148,7 +148,7 @@ struct evbuffer {
 	struct event_callback deferred;
 
 	/** A doubly-linked-list of callback functions */
-	LIST_HEAD(evbuffer_cb_queue, evbuffer_cb_entry) callbacks;
+	LIST_HEAD(evbuffer_cb_queue, evbuffer_cb_entry) callbacks; //回调队列
 
 	/** The parent bufferevent object this evbuffer belongs to.
 	 * NULL if the evbuffer stands alone. */

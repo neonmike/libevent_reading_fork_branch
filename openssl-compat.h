@@ -45,3 +45,4 @@ static inline BIO_METHOD *BIO_meth_new(int type, const char *name)
 #endif
 
 #endif /* OPENSSL_COMPAT_H */
+// 此文件的目的是处理 OpenSSL 和 LibreSSL 之间的不同版本在 API 上的差异，确保在不同版本下的 API 调用能正确工作。

@@ -20,11 +20,13 @@ AC_DEFINE(NUMERIC_VERSION, 0x02010c00, [Numeric representation of the version])
 dnl Initialize prefix.
 AC_PREFIX_DEFAULT([/usr/local])
 
-dnl Try and get a full POSIX environment on obscure systems
+dnl Try and get a full POSIX environment on obscure systems 启用系统扩展功能，特别是对某些操作系统和编译器特有的特性和扩展的支持
 AC_USE_SYSTEM_EXTENSIONS
-
+dnl 获取主机系统的架构、操作系统类型和其他特征来确定构建平台的三元组。
 AC_CANONICAL_BUILD
+dnl 于确定目标平台（即软件最终将要运行的系统，通常是目标系统或安装系统）的三元组信息
 AC_CANONICAL_HOST
+
 dnl the 'build' machine is where we run configure and compile
 dnl the 'host' machine is where the resulting stuff runs.
 
@@ -37,7 +39,8 @@ dnl the 'host' machine is where the resulting stuff runs.
 
 dnl Checks for programs.
 AM_PROG_CC_C_O
-AC_PROG_INSTALL
+AC_PROG_INSTALL dnl 检查和设置安装工具（通常是 install）的路径，并确保可以在系统上使用
+dnl 检查系统中是否存在符号链接（ln -s）工具，并确保可以正确地创建符号链接
 AC_PROG_LN_S
 # AC_PROG_MKDIR_P - $(MKDIR_P) should be defined by AM_INIT_AUTOMAKE
 

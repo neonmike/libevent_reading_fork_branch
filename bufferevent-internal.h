@@ -50,187 +50,176 @@ extern "C" {
 #ifdef EVENT__HAVE_NETINET_IN6_H
 #include <netinet/in6.h>
 #endif
+/* 这些标志用于表示我们可能拒绝启用 bufferevent 的读或写操作的原因 */
 
-/* These flags are reasons that we might be declining to actually enable
-   reading or writing on a bufferevent.
- */
-
-/* On a all bufferevents, for reading: used when we have read up to the
-   watermark value.
-
-   On a filtering bufferevent, for writing: used when the underlying
-   bufferevent's write buffer has been filled up to its watermark
-   value.
-*/
+/* 对所有 bufferevent：
+	 - 读：当已经读取的数据达到了水位线（watermark）值时使用。
+   对过滤型 bufferevent：
+	 - 写：当底层 bufferevent 的写缓冲区已填充到其水位线时使用。 */
 #define BEV_SUSPEND_WM 0x01
-/* On a base bufferevent: when we have emptied a bandwidth buckets */
+
+/* 对基础 bufferevent：
+	 - 当令牌桶（bandwidth bucket）已耗尽时，暂停操作 */
 #define BEV_SUSPEND_BW 0x02
-/* On a base bufferevent: when we have emptied the group's bandwidth bucket. */
+
+/* 对基础 bufferevent：
+	 - 当所属组的令牌桶已耗尽时，暂停操作 */
 #define BEV_SUSPEND_BW_GROUP 0x04
-/* On a socket bufferevent: can't do any operations while we're waiting for
- * name lookup to finish. */
+
+/* 对 socket bufferevent：
+	 - 当正在等待 DNS 名称解析完成时，不能进行任何操作 */
 #define BEV_SUSPEND_LOOKUP 0x08
-/* On a base bufferevent, for reading: used when a filter has choked this
- * (underlying) bufferevent because it has stopped reading from it. */
+
+/* 对基础 bufferevent：
+	 - 读操作：当过滤器阻塞了底层 bufferevent（停止读取时） */
 #define BEV_SUSPEND_FILT_READ 0x10
 
+/* 定义一个 16 位无符号整型，用于存储暂停标志位 */
 typedef ev_uint16_t bufferevent_suspend_flags;
 
+/* bufferevent 限速组结构体 */
 struct bufferevent_rate_limit_group {
-	/** List of all members in the group */
+	/** 组内所有成员列表 */
 	LIST_HEAD(rlim_group_member_list, bufferevent_private) members;
-	/** Current limits for the group. */
+
+	/** 组的当前限速信息 */
 	struct ev_token_bucket rate_limit;
 	struct ev_token_bucket_cfg rate_limit_cfg;
 
-	/** True iff we don't want to read from any member of the group.until
-	 * the token bucket refills.  */
+	/** 若为真，则在令牌桶补充前，不希望从任何成员读取数据 */
 	unsigned read_suspended : 1;
-	/** True iff we don't want to write from any member of the group.until
-	 * the token bucket refills.  */
+	/** 若为真，则在令牌桶补充前，不希望向任何成员写入数据 */
 	unsigned write_suspended : 1;
-	/** True iff we were unable to suspend one of the bufferevents in the
-	 * group for reading the last time we tried, and we should try
-	 * again. */
+	/** 若为真，上次尝试暂停某个成员的读操作失败，需要重试 */
 	unsigned pending_unsuspend_read : 1;
-	/** True iff we were unable to suspend one of the bufferevents in the
-	 * group for writing the last time we tried, and we should try
-	 * again. */
+	/** 若为真，上次尝试暂停某个成员的写操作失败，需要重试 */
 	unsigned pending_unsuspend_write : 1;
 
 	/*@{*/
-	/** Total number of bytes read or written in this group since last
-	 * reset. */
+	/** 自上次重置以来，该组总共读取或写入的字节数 */
 	ev_uint64_t total_read;
 	ev_uint64_t total_written;
 	/*@}*/
 
-	/** The number of bufferevents in the group. */
+	/** 组内 bufferevent 成员数量 */
 	int n_members;
 
-	/** The smallest number of bytes that any member of the group should
-	 * be limited to read or write at a time. */
+	/** 组内任意成员一次最少允许读或写的字节数 */
 	ev_ssize_t min_share;
 	ev_ssize_t configured_min_share;
 
-	/** Timeout event that goes off once a tick, when the bucket is ready
-	 * to refill. */
+	/** 超时事件：每个 tick 触发一次，用于令牌桶补充 */
 	struct event master_refill_event;
 
-	/** Seed for weak random number generator. Protected by 'lock' */
+	/** 弱随机数生成器的种子，由 lock 保护 */
 	struct evutil_weakrand_state weakrand_seed;
 
-	/** Lock to protect the members of this group.  This lock should nest
-	 * within every bufferevent lock: if you are holding this lock, do
-	 * not assume you can lock another bufferevent. */
+	/** 锁，用于保护组内成员。
+		注意：此锁应嵌套在每个 bufferevent 锁之内，
+		如果持有此锁，不应假设可以锁定其他 bufferevent。 */
 	void *lock;
 };
 
-/** Fields for rate-limiting a single bufferevent. */
+/** 单个 bufferevent 的限速字段 */
 struct bufferevent_rate_limit {
-	/* Linked-list elements for storing this bufferevent_private in a
-	 * group.
-	 *
-	 * Note that this field is supposed to be protected by the group
-	 * lock */
+	/* 链表元素，用于将该 bufferevent_private 存入组中
+	   注意：此字段应由组锁保护 */
 	LIST_ENTRY(bufferevent_private) next_in_group;
-	/** The rate-limiting group for this bufferevent, or NULL if it is
-	 * only rate-limited on its own. */
+
+	/** 该 bufferevent 所属的限速组，如果只限速自身则为 NULL */
 	struct bufferevent_rate_limit_group *group;
 
-	/* This bufferevent's current limits. */
+	/** 该 bufferevent 当前的限速状态 */
 	struct ev_token_bucket limit;
-	/* Pointer to the rate-limit configuration for this bufferevent.
-	 * Can be shared.  XXX reference-count this? */
+
+	/** 指向该 bufferevent 限速配置，可共享使用
+		XXX 是否需要引用计数？ */
 	struct ev_token_bucket_cfg *cfg;
 
-	/* Timeout event used when one this bufferevent's buckets are
-	 * empty. */
+	/** 超时事件：当该 bufferevent 的令牌桶为空时触发 */
 	struct event refill_bucket_event;
 };
 
-/** Parts of the bufferevent structure that are shared among all bufferevent
- * types, but not exposed in bufferevent_struct.h. */
+/**
+  bufferevent 结构中所有类型共享但未在 bufferevent_struct.h 中公开的部分。
+**/
 struct bufferevent_private {
-	/** The underlying bufferevent structure. */
+	/** 底层的 bufferevent 主结构体。 */
 	struct bufferevent bev;
 
-	/** Evbuffer callback to enforce watermarks on input. */
+	/** evbuffer 回调，用于在输入缓冲区上强制执行水位线控制。 */
 	struct evbuffer_cb_entry *read_watermarks_cb;
 
-	/** If set, we should free the lock when we free the bufferevent. */
+	/** 若置位，则在释放 bufferevent 时需要同时释放锁。 */
 	unsigned own_lock : 1;
 
-	/** Flag: set if we have deferred callbacks and a read callback is
-	 * pending. */
+	/** 标志：若启用了延迟回调（deferred callbacks），且读回调待执行。 */
 	unsigned readcb_pending : 1;
-	/** Flag: set if we have deferred callbacks and a write callback is
-	 * pending. */
+	/** 标志：若启用了延迟回调，且写回调待执行。 */
 	unsigned writecb_pending : 1;
-	/** Flag: set if we are currently busy connecting. */
+	/** 标志：当前正在执行连接操作（connecting）。 */
 	unsigned connecting : 1;
-	/** Flag: set if a connect failed prematurely; this is a hack for
-	 * getting around the bufferevent abstraction. */
+	/** 标志：连接过早失败（connection refused），
+		这是为绕过 bufferevent 抽象层的一个特殊处理。 */
 	unsigned connection_refused : 1;
-	/** Set to the events pending if we have deferred callbacks and
-	 * an events callback is pending. */
+
+	/** 若启用延迟回调且事件回调待执行，
+		此字段记录当前待处理的事件标志。 */
 	short eventcb_pending;
 
-	/** If set, read is suspended until one or more conditions are over.
-	 * The actual value here is a bitfield of those conditions; see the
-	 * BEV_SUSPEND_* flags above. */
+	/** 若置位，表示读操作被挂起，直到特定条件解除。
+		实际值为条件的位掩码，参见 BEV_SUSPEND_* 标志。 */
 	bufferevent_suspend_flags read_suspended;
 
-	/** If set, writing is suspended until one or more conditions are over.
-	 * The actual value here is a bitfield of those conditions; see the
-	 * BEV_SUSPEND_* flags above. */
+	/** 若置位，表示写操作被挂起，直到特定条件解除。
+		实际值为条件的位掩码，参见 BEV_SUSPEND_* 标志。 */
 	bufferevent_suspend_flags write_suspended;
 
-	/** Set to the current socket errno if we have deferred callbacks and
-	 * an events callback is pending. */
+	/** 若启用延迟回调且事件回调待执行，
+		此字段保存当前的 socket 错误码（errno）。 */
 	int errno_pending;
 
-	/** The DNS error code for bufferevent_socket_connect_hostname */
+	/** `bufferevent_socket_connect_hostname` 调用中的 DNS 错误码。 */
 	int dns_error;
 
-	/** Used to implement deferred callbacks */
+	/** 用于实现延迟回调的内部结构。 */
 	struct event_callback deferred;
 
-	/** The options this bufferevent was constructed with */
+	/** 创建该 bufferevent 时所使用的配置选项。 */
 	enum bufferevent_options options;
 
-	/** Current reference count for this bufferevent. */
+	/** 当前 bufferevent 的引用计数。 */
 	int refcnt;
 
-	/** Lock for this bufferevent.  Shared by the inbuf and the outbuf.
-	 * If NULL, locking is disabled. */
+	/** bufferevent 的锁结构，供输入输出缓冲区共享。
+		若为 NULL，则表示未启用线程锁。 */
 	void *lock;
 
-	/** No matter how big our bucket gets, don't try to read more than this
-	 * much in a single read operation. */
+	/** 不论令牌桶（bucket）允许多大，
+		单次读操作的最大读取字节数上限。 */
 	ev_ssize_t max_single_read;
 
-	/** No matter how big our bucket gets, don't try to write more than this
-	 * much in a single write operation. */
+	/** 不论令牌桶允许多大，
+		单次写操作的最大写入字节数上限。 */
 	ev_ssize_t max_single_write;
 
-	/** Rate-limiting information for this bufferevent */
+	/** 与该 bufferevent 关联的限速控制信息。 */
 	struct bufferevent_rate_limit *rate_limiting;
 
-	/* Saved conn_addr, to extract IP address from it.
-	 *
-	 * Because some servers may reset/close connection without waiting clients,
-	 * in that case we can't extract IP address even in close_cb.
-	 * So we need to save it, just after we connected to remote server, or
-	 * after resolving (to avoid extra dns requests during retrying, since UDP
-	 * is slow) */
+	/** 保存连接地址，用于提取 IP 地址。
+		某些服务器在客户端关闭前主动重置连接，
+		此时无法在 close 回调中提取 IP，
+		因此需在连接成功或解析完成后保存，
+		以避免重试时的额外 DNS 请求（UDP 解析较慢）。 */
 	union {
-		struct sockaddr_in6 in6;
-		struct sockaddr_in in;
+		struct sockaddr_in6 in6; /** IPv6 地址 */
+		struct sockaddr_in in;	 /** IPv4 地址 */
 	} conn_address;
 
+	/** 正在进行的 DNS 异步解析请求对象。 */
 	struct evdns_getaddrinfo_request *dns_request;
 };
+
 
 /** Possible operations for a control callback. */
 enum bufferevent_ctrl_op {
@@ -254,26 +243,26 @@ struct bufferevent_ops {
 	/** The name of the bufferevent's type. */
 	const char *type;
 	/** At what offset into the implementation type will we find a
-	    bufferevent structure?
+		bufferevent structure?
 
-	    Example: if the type is implemented as
-	    struct bufferevent_x {
-	       int extra_data;
-	       struct bufferevent bev;
-	    }
-	    then mem_offset should be offsetof(struct bufferevent_x, bev)
+		Example: if the type is implemented as
+		struct bufferevent_x {
+		   int extra_data;
+		   struct bufferevent bev;
+		}
+		then mem_offset should be offsetof(struct bufferevent_x, bev)
 	*/
 	off_t mem_offset;
 
 	/** Enables one or more of EV_READ|EV_WRITE on a bufferevent.  Does
-	    not need to adjust the 'enabled' field.  Returns 0 on success, -1
-	    on failure.
+		not need to adjust the 'enabled' field.  Returns 0 on success, -1
+		on failure.
 	 */
 	int (*enable)(struct bufferevent *, short);
 
 	/** Disables one or more of EV_READ|EV_WRITE on a bufferevent.  Does
-	    not need to adjust the 'enabled' field.  Returns 0 on success, -1
-	    on failure.
+		not need to adjust the 'enabled' field.  Returns 0 on success, -1
+		on failure.
 	 */
 	int (*disable)(struct bufferevent *, short);
 
@@ -282,8 +271,8 @@ struct bufferevent_ops {
 	void (*unlink)(struct bufferevent *);
 
 	/** Free any storage and deallocate any extra data or structures used
-	    in this implementation. Called when the bufferevent is
-	    finalized.
+		in this implementation. Called when the bufferevent is
+		finalized.
 	 */
 	void (*destruct)(struct bufferevent *);
 
@@ -294,8 +283,8 @@ struct bufferevent_ops {
 	int (*flush)(struct bufferevent *, short, enum bufferevent_flush_mode);
 
 	/** Called to access miscellaneous fields. */
-	int (*ctrl)(struct bufferevent *, enum bufferevent_ctrl_op, union bufferevent_ctrl_data *);
-
+	int (*ctrl)(struct bufferevent *, enum bufferevent_ctrl_op,
+		union bufferevent_ctrl_data *);
 };
 
 extern const struct bufferevent_ops bufferevent_ops_socket;
@@ -322,23 +311,31 @@ extern const struct bufferevent_ops bufferevent_ops_async;
 
 /** Initialize the shared parts of a bufferevent. */
 EVENT2_EXPORT_SYMBOL
-int bufferevent_init_common_(struct bufferevent_private *, struct event_base *, const struct bufferevent_ops *, enum bufferevent_options options);
+int bufferevent_init_common_(struct bufferevent_private *, struct event_base *,
+	const struct bufferevent_ops *, enum bufferevent_options options);
 
 /** For internal use: temporarily stop all reads on bufev, until the conditions
  * in 'what' are over. */
+/** 内部使用：暂时停止 bufferevent 的所有读操作，
+ * 直到 'what' 指定的条件解除。
+ */
 EVENT2_EXPORT_SYMBOL
-void bufferevent_suspend_read_(struct bufferevent *bufev, bufferevent_suspend_flags what);
+void bufferevent_suspend_read_(
+	struct bufferevent *bufev, bufferevent_suspend_flags what);
 /** For internal use: clear the conditions 'what' on bufev, and re-enable
  * reading if there are no conditions left. */
 EVENT2_EXPORT_SYMBOL
-void bufferevent_unsuspend_read_(struct bufferevent *bufev, bufferevent_suspend_flags what);
+void bufferevent_unsuspend_read_(
+	struct bufferevent *bufev, bufferevent_suspend_flags what);
 
 /** For internal use: temporarily stop all writes on bufev, until the conditions
  * in 'what' are over. */
-void bufferevent_suspend_write_(struct bufferevent *bufev, bufferevent_suspend_flags what);
+void bufferevent_suspend_write_(
+	struct bufferevent *bufev, bufferevent_suspend_flags what);
 /** For internal use: clear the conditions 'what' on bufev, and re-enable
  * writing if there are no conditions left. */
-void bufferevent_unsuspend_write_(struct bufferevent *bufev, bufferevent_suspend_flags what);
+void bufferevent_unsuspend_write_(
+	struct bufferevent *bufev, bufferevent_suspend_flags what);
 
 #define bufferevent_wm_suspend_read(b) \
 	bufferevent_suspend_read_((b), BEV_SUSPEND_WM)
@@ -350,7 +347,7 @@ void bufferevent_unsuspend_write_(struct bufferevent *bufev, bufferevent_suspend
   first resets 'connecting' flag to force EV_WRITE down for sure.
 
   XXXX this method will go away in the future; try not to add new users.
-    See comment in evhttp_connection_reset_() for discussion.
+	See comment in evhttp_connection_reset_() for discussion.
 
   @param bufev the bufferevent to be disabled
   @param event any combination of EV_READ | EV_WRITE.
@@ -393,24 +390,29 @@ void bufferevent_run_writecb_(struct bufferevent *bufev, int options);
  * it to run with events "what".  Otherwise just run the eventcb.
  * See bufferevent_trigger_event for meaning of "options". */
 EVENT2_EXPORT_SYMBOL
-void bufferevent_run_eventcb_(struct bufferevent *bufev, short what, int options);
+void bufferevent_run_eventcb_(
+	struct bufferevent *bufev, short what, int options);
 
 /** Internal: Run or schedule (if deferred or options contain
  * BEV_TRIG_DEFER_CALLBACKS) I/O callbacks specified in iotype.
  * Must already hold the bufev lock. Honors watermarks unless
  * BEV_TRIG_IGNORE_WATERMARKS is in options. */
-static inline void bufferevent_trigger_nolock_(struct bufferevent *bufev, short iotype, int options);
+static inline void bufferevent_trigger_nolock_(
+	struct bufferevent *bufev, short iotype, int options);
 
 /* Making this inline since all of the common-case calls to this function in
  * libevent use constant arguments. */
 static inline void
-bufferevent_trigger_nolock_(struct bufferevent *bufev, short iotype, int options)
+bufferevent_trigger_nolock_(
+	struct bufferevent *bufev, short iotype, int options)
 {
-	if ((iotype & EV_READ) && ((options & BEV_TRIG_IGNORE_WATERMARKS) ||
-	    evbuffer_get_length(bufev->input) >= bufev->wm_read.low))
+	if ((iotype & EV_READ) &&
+		((options & BEV_TRIG_IGNORE_WATERMARKS) ||
+			evbuffer_get_length(bufev->input) >= bufev->wm_read.low))
 		bufferevent_run_readcb_(bufev, options);
-	if ((iotype & EV_WRITE) && ((options & BEV_TRIG_IGNORE_WATERMARKS) ||
-	    evbuffer_get_length(bufev->output) <= bufev->wm_write.low))
+	if ((iotype & EV_WRITE) &&
+		((options & BEV_TRIG_IGNORE_WATERMARKS) ||
+			evbuffer_get_length(bufev->output) <= bufev->wm_write.low))
 		bufferevent_run_writecb_(bufev, options);
 }
 
@@ -441,36 +443,34 @@ EVENT2_EXPORT_SYMBOL
 enum bufferevent_options bufferevent_get_options_(struct bufferevent *bev);
 
 EVENT2_EXPORT_SYMBOL
-const struct sockaddr*
-bufferevent_socket_get_conn_address_(struct bufferevent *bev);
+const struct sockaddr *bufferevent_socket_get_conn_address_(
+	struct bufferevent *bev);
 
 EVENT2_EXPORT_SYMBOL
-void
-bufferevent_socket_set_conn_address_fd_(struct bufferevent *bev, evutil_socket_t fd);
+void bufferevent_socket_set_conn_address_fd_(
+	struct bufferevent *bev, evutil_socket_t fd);
 
 EVENT2_EXPORT_SYMBOL
-void
-bufferevent_socket_set_conn_address_(struct bufferevent *bev, struct sockaddr *addr, size_t addrlen);
+void bufferevent_socket_set_conn_address_(
+	struct bufferevent *bev, struct sockaddr *addr, size_t addrlen);
 
 
 /** Internal use: We have just successfully read data into an inbuf, so
  * reset the read timeout (if any). */
-#define BEV_RESET_GENERIC_READ_TIMEOUT(bev)				\
-	do {								\
-		if (evutil_timerisset(&(bev)->timeout_read))		\
+#define BEV_RESET_GENERIC_READ_TIMEOUT(bev)                   \
+	do {                                                      \
+		if (evutil_timerisset(&(bev)->timeout_read))          \
 			event_add(&(bev)->ev_read, &(bev)->timeout_read); \
 	} while (0)
 /** Internal use: We have just successfully written data from an inbuf, so
  * reset the read timeout (if any). */
-#define BEV_RESET_GENERIC_WRITE_TIMEOUT(bev)				\
-	do {								\
-		if (evutil_timerisset(&(bev)->timeout_write))		\
+#define BEV_RESET_GENERIC_WRITE_TIMEOUT(bev)                    \
+	do {                                                        \
+		if (evutil_timerisset(&(bev)->timeout_write))           \
 			event_add(&(bev)->ev_write, &(bev)->timeout_write); \
 	} while (0)
-#define BEV_DEL_GENERIC_READ_TIMEOUT(bev)	\
-		event_del(&(bev)->ev_read)
-#define BEV_DEL_GENERIC_WRITE_TIMEOUT(bev)	\
-		event_del(&(bev)->ev_write)
+#define BEV_DEL_GENERIC_READ_TIMEOUT(bev) event_del(&(bev)->ev_read)
+#define BEV_DEL_GENERIC_WRITE_TIMEOUT(bev) event_del(&(bev)->ev_write)
 
 
 /** Internal: Given a bufferevent, return its corresponding
@@ -482,15 +482,17 @@ bufferevent_socket_set_conn_address_(struct bufferevent *bev, struct sockaddr *a
 #define BEV_UNLOCK(b) EVUTIL_NIL_STMT_
 #else
 /** Internal: Grab the lock (if any) on a bufferevent */
-#define BEV_LOCK(b) do {						\
-		struct bufferevent_private *locking =  BEV_UPCAST(b);	\
-		EVLOCK_LOCK(locking->lock, 0);				\
+#define BEV_LOCK(b)                                          \
+	do {                                                     \
+		struct bufferevent_private *locking = BEV_UPCAST(b); \
+		EVLOCK_LOCK(locking->lock, 0);                       \
 	} while (0)
 
 /** Internal: Release the lock (if any) on a bufferevent */
-#define BEV_UNLOCK(b) do {						\
-		struct bufferevent_private *locking =  BEV_UPCAST(b);	\
-		EVLOCK_UNLOCK(locking->lock, 0);			\
+#define BEV_UNLOCK(b)                                        \
+	do {                                                     \
+		struct bufferevent_private *locking = BEV_UPCAST(b); \
+		EVLOCK_UNLOCK(locking->lock, 0);                     \
 	} while (0)
 #endif
 
@@ -498,11 +500,11 @@ bufferevent_socket_set_conn_address_(struct bufferevent *bev, struct sockaddr *a
 /* ==== For rate-limiting. */
 
 EVENT2_EXPORT_SYMBOL
-int bufferevent_decrement_write_buckets_(struct bufferevent_private *bev,
-    ev_ssize_t bytes);
+int bufferevent_decrement_write_buckets_(
+	struct bufferevent_private *bev, ev_ssize_t bytes);
 EVENT2_EXPORT_SYMBOL
-int bufferevent_decrement_read_buckets_(struct bufferevent_private *bev,
-    ev_ssize_t bytes);
+int bufferevent_decrement_read_buckets_(
+	struct bufferevent_private *bev, ev_ssize_t bytes);
 EVENT2_EXPORT_SYMBOL
 ev_ssize_t bufferevent_get_read_max_(struct bufferevent_private *bev);
 EVENT2_EXPORT_SYMBOL

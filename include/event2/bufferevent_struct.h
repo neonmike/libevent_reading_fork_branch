@@ -58,56 +58,59 @@ struct event_watermark {
 	size_t low;
 	size_t high;
 };
-
 /**
-  Shared implementation of a bufferevent.
+  bufferevent 的共享实现。
 
-  This type is exposed only because it was exposed in previous versions,
-  and some people's code may rely on manipulating it.  Otherwise, you
-  should really not rely on the layout, size, or contents of this structure:
-  it is fairly volatile, and WILL change in future versions of the code.
+  该类型仅因历史原因而公开——旧版本中它是可见的，
+  并且有些代码可能依赖于直接操作它。
+  否则，不建议依赖此结构体的布局、大小或内容：
+  它相当不稳定，并且在未来版本中**一定会变化**。
 **/
 struct bufferevent {
-	/** Event base for which this bufferevent was created. */
+	/** 创建该 bufferevent 时所属的事件基础对象（event_base）。 */
 	struct event_base *ev_base;
-	/** Pointer to a table of function pointers to set up how this
-	    bufferevent behaves. */
-	const struct bufferevent_ops *be_ops;
 
-	/** A read event that triggers when a timeout has happened or a socket
-	    is ready to read data.  Only used by some subtypes of
-	    bufferevent. */
+	/** 指向函数指针表的指针，用于定义 bufferevent 的具体行为。 */
+	const struct bufferevent_ops *be_ops; // 这是典型的行为方向解释
+
+	/** 读事件：当超时发生或套接字可读时触发。
+	    仅某些 bufferevent 子类型使用。 */
 	struct event ev_read;
-	/** A write event that triggers when a timeout has happened or a socket
-	    is ready to write data.  Only used by some subtypes of
-	    bufferevent. */
+
+	/** 写事件：当超时发生或套接字可写时触发。
+	    仅某些 bufferevent 子类型使用。 */
 	struct event ev_write;
 
-	/** An input buffer. Only the bufferevent is allowed to add data to
-	    this buffer, though the user is allowed to drain it. */
+	/** 输入缓冲区。只有 bufferevent 自身可以往其中写入数据，
+	    用户只能读取或清空该缓冲区。 */
 	struct evbuffer *input;
 
-	/** An input buffer. Only the bufferevent is allowed to drain data
-	    from this buffer, though the user is allowed to add it. */
+	/** 输出缓冲区。只有 bufferevent 自身可以从中读取数据，
+	    用户可以向其中写入数据。 */
 	struct evbuffer *output;
 
+	/** 读/写水位线，用于控制读写缓冲区的数据量阈值。 */
 	struct event_watermark wm_read;
 	struct event_watermark wm_write;
 
+	/** 用户定义的读回调函数。 */
 	bufferevent_data_cb readcb;
+	/** 用户定义的写回调函数。 */
 	bufferevent_data_cb writecb;
-	/* This should be called 'eventcb', but renaming it would break
-	 * backward compatibility */
+	/** 错误或事件回调函数（原本应命名为 eventcb，但为兼容旧代码未改名）。 */
 	bufferevent_event_cb errorcb;
+	/** 回调函数参数指针。 */
 	void *cbarg;
 
+	/** 读操作的超时时间。 */
 	struct timeval timeout_read;
+	/** 写操作的超时时间。 */
 	struct timeval timeout_write;
 
-	/** Events that are currently enabled: currently EV_READ and EV_WRITE
-	    are supported. */
+	/** 当前启用的事件集合：目前支持 EV_READ 和 EV_WRITE。 */
 	short enabled;
 };
+
 
 #ifdef __cplusplus
 }

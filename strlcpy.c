@@ -28,14 +28,16 @@
  */
 
 #if defined(LIBC_SCCS) && !defined(lint)
-static char *rcsid = "$OpenBSD: strlcpy.c,v 1.5 2001/05/13 15:40:16 deraadt Exp $";
+static char *rcsid =
+	"$OpenBSD: strlcpy.c,v 1.5 2001/05/13 15:40:16 deraadt Exp $";
 #endif /* LIBC_SCCS and not lint */
 
+/* 引入头文件 */
 #include "event2/event-config.h"
 #include "evconfig-private.h"
-
 #include <sys/types.h>
 
+/* 如果系统没有定义 strlcpy 函数的宏，则定义一个内部的 strlcpy 实现 */
 #ifndef EVENT__HAVE_STRLCPY
 #include "strlcpy-internal.h"
 
@@ -44,32 +46,37 @@ static char *rcsid = "$OpenBSD: strlcpy.c,v 1.5 2001/05/13 15:40:16 deraadt Exp 
  * will be copied.  Always NUL terminates (unless siz == 0).
  * Returns strlen(src); if retval >= siz, truncation occurred.
  */
+
+//   复制源字符串 src 到目标字符串 dst，并确保不会发生缓冲区溢出。
 size_t
 event_strlcpy_(dst, src, siz)
-	char *dst;
-	const char *src;
-	size_t siz;
+char *dst;		 /* 目标字符串 */
+const char *src; /* 源字符串 */
+size_t siz;		 /* 目标字符串大小 */
 {
-	register char *d = dst;
-	register const char *s = src;
-	register size_t n = siz;
+	// 建议标记语法：简单来说，告诉执行的编译器这些变量应该快缓冲中，
+	//  register 是 C 语言中的一个关键字，表示希望编译器将某个变量存储在寄存器中，以提高访问速度。但编译器是否遵循这一建议取决于编译器的实现和优化。
+	register char *d = dst;		  /* d 是目标字符串的指针 */
+	register const char *s = src; /* s 是源字符串的指针 */
+	register size_t n = siz;	  /* n 是目标字符串的大小 */
 
-	/* Copy as many bytes as will fit */
+	/* 复制尽可能多的字符，直到目标缓冲区满 */
 	if (n != 0 && --n != 0) {
 		do {
-			if ((*d++ = *s++) == 0)
+			if ((*d++ = *s++) == 0) /* 如果源字符是空字符，停止复制 */
 				break;
 		} while (--n != 0);
 	}
 
-	/* Not enough room in dst, add NUL and traverse rest of src */
+	/* 如果目标字符串空间不足，NUL 终止并遍历剩余的源字符串 */
 	if (n == 0) {
 		if (siz != 0)
-			*d = '\0';		/* NUL-terminate dst */
-		while (*s++)
+			*d = '\0'; /* 确保目标字符串以 NUL 结束 */
+		while (*s++)   /* 跳过源字符串的剩余部分 */
 			;
 	}
 
-	return (s - src - 1);	/* count does not include NUL */
+	/* 返回源字符串的长度，不包括 NUL */
+	return (s - src - 1); /* 返回的长度不包括结尾的空字符 '\0' */
 }
-#endif
+#endif /* EVENT__HAVE_STRLCPY */

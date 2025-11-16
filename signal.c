@@ -90,22 +90,24 @@
 #endif
 #endif
 
-static int evsig_add(struct event_base *, evutil_socket_t, short, short, void *);
-static int evsig_del(struct event_base *, evutil_socket_t, short, short, void *);
+static int evsig_add(
+	struct event_base *, evutil_socket_t, short, short, void *);
+static int evsig_del(
+	struct event_base *, evutil_socket_t, short, short, void *);
 
 static const struct eventop evsigops = {
-	"signal",
-	NULL,
-	evsig_add,
-	evsig_del,
-	NULL,
-	NULL,
-	0, 0, 0
+	"signal",  /* 操作名称 */
+	NULL,	   /* 可能用于初始化数据结构或提供回调，当前为 NULL */
+	evsig_add, /* 信号事件的添加操作 */
+	evsig_del, /* 信号事件的删除操作 */
+	NULL,	   /* 可能用于信号操作的额外函数，当前为 NULL */
+	NULL,	   /* 可能用于信号操作的额外函数，当前为 NULL */
+	0, 0, 0 /* 用于表示与该操作相关的标志或配置参数，通常表示初始化或未设置 */
 };
 
 #ifndef EVENT__DISABLE_THREAD_SUPPORT
 /* Lock for evsig_base and evsig_base_n_signals_added fields. */
-static void *evsig_base_lock = NULL;
+static void *evsig_base_lock = NULL;  // 多线程锁的支持
 #endif
 /* The event base that's currently getting informed about signals. */
 static struct event_base *evsig_base = NULL;
@@ -150,7 +152,7 @@ evsig_cb(evutil_socket_t fd, short what, void *arg)
 #endif
 		if (n == -1) {
 			int err = evutil_socket_geterror(fd);
-			if (! EVUTIL_ERR_RW_RETRIABLE(err))
+			if (!EVUTIL_ERR_RW_RETRIABLE(err))
 				event_sock_err(1, fd, "%s: recv", __func__);
 			break;
 		} else if (n == 0) {
@@ -211,8 +213,8 @@ evsig_init_(struct event_base *base)
 /* Helper: set the signal handler for evsignal to handler in base, so that
  * we can restore the original handler when we clear the current one. */
 int
-evsig_set_handler_(struct event_base *base,
-    int evsignal, void (__cdecl *handler)(int))
+evsig_set_handler_(
+	struct event_base *base, int evsignal, void(__cdecl *handler)(int))
 {
 #ifdef EVENT__HAVE_SIGACTION
 	struct sigaction sa;
@@ -228,16 +230,16 @@ evsig_set_handler_(struct event_base *base,
 	 */
 	if (evsignal >= sig->sh_old_max) {
 		int new_max = evsignal + 1;
-		event_debug(("%s: evsignal (%d) >= sh_old_max (%d), resizing",
-			    __func__, evsignal, sig->sh_old_max));
+		event_debug(("%s: evsignal (%d) >= sh_old_max (%d), resizing", __func__,
+			evsignal, sig->sh_old_max));
 		p = mm_realloc(sig->sh_old, new_max * sizeof(*sig->sh_old));
 		if (p == NULL) {
 			event_warn("realloc");
 			return (-1);
 		}
 
-		memset((char *)p + sig->sh_old_max * sizeof(*sig->sh_old),
-		    0, (new_max - sig->sh_old_max) * sizeof(*sig->sh_old));
+		memset((char *)p + sig->sh_old_max * sizeof(*sig->sh_old), 0,
+			(new_max - sig->sh_old_max) * sizeof(*sig->sh_old));
 
 		sig->sh_old_max = new_max;
 		sig->sh_old = p;
@@ -277,7 +279,8 @@ evsig_set_handler_(struct event_base *base,
 }
 
 static int
-evsig_add(struct event_base *base, evutil_socket_t evsignal, short old, short events, void *p)
+evsig_add(struct event_base *base, evutil_socket_t evsignal, short old,
+	short events, void *p)
 {
 	struct evsig_info *sig = &base->sig;
 	(void)p;
@@ -288,12 +291,12 @@ evsig_add(struct event_base *base, evutil_socket_t evsignal, short old, short ev
 	EVSIGBASE_LOCK();
 	if (evsig_base != base && evsig_base_n_signals_added) {
 		event_warnx("Added a signal to event base %p with signals "
-		    "already added to event_base %p.  Only one can have "
-		    "signals at a time with the %s backend.  The base with "
-		    "the most recently added signal or the most recent "
-		    "event_base_loop() call gets preference; do "
-		    "not rely on this behavior in future Libevent versions.",
-		    base, evsig_base, base->evsel->name);
+					"already added to event_base %p.  Only one can have "
+					"signals at a time with the %s backend.  The base with "
+					"the most recently added signal or the most recent "
+					"event_base_loop() call gets preference; do "
+					"not rely on this behavior in future Libevent versions.",
+			base, evsig_base, base->evsel->name);
 	}
 	evsig_base = base;
 	evsig_base_n_signals_added = ++sig->ev_n_signals_added;
@@ -360,12 +363,13 @@ evsig_restore_handler_(struct event_base *base, int evsignal)
 }
 
 static int
-evsig_del(struct event_base *base, evutil_socket_t evsignal, short old, short events, void *p)
+evsig_del(struct event_base *base, evutil_socket_t evsignal, short old,
+	short events, void *p)
 {
 	EVUTIL_ASSERT(evsignal >= 0 && evsignal < NSIG);
 
-	event_debug(("%s: "EV_SOCK_FMT": restoring signal handler",
-		__func__, EV_SOCK_ARG(evsignal)));
+	event_debug(("%s: " EV_SOCK_FMT ": restoring signal handler", __func__,
+		EV_SOCK_ARG(evsignal)));
 
 	EVSIGBASE_LOCK();
 	--evsig_base_n_signals_added;
@@ -385,8 +389,7 @@ evsig_handler(int sig)
 	ev_uint8_t msg;
 
 	if (evsig_base == NULL) {
-		event_warnx(
-			"%s: received signal %d, but have no base configured",
+		event_warnx("%s: received signal %d, but have no base configured",
 			__func__, sig);
 		return;
 	}
@@ -398,10 +401,10 @@ evsig_handler(int sig)
 	/* Wake up our notification mechanism */
 	msg = sig;
 #ifdef _WIN32
-	send(evsig_base_fd, (char*)&msg, 1, 0);
+	send(evsig_base_fd, (char *)&msg, 1, 0);
 #else
 	{
-		int r = write(evsig_base_fd, (char*)&msg, 1);
+		int r = write(evsig_base_fd, (char *)&msg, 1);
 		(void)r; /* Suppress 'unused return value' and 'unused var' */
 	}
 #endif

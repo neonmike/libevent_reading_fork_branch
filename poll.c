@@ -69,17 +69,18 @@ struct pollidx {
 };
 
 struct pollop {
-	int event_count;		/* Highest number alloc */
-	int nfds;			/* Highest number used */
-	int realloc_copy;		/* True iff we must realloc
-					 * event_set_copy */
+	int event_count;  /* 最大分配的事件数量 */
+	int nfds;		  /* 当前使用的事件数量 */
+	int realloc_copy; /* 是否需要重新分配 */
 	struct pollfd *event_set;
-	struct pollfd *event_set_copy;
+	struct pollfd *event_set_copy; /* 多线程时复制的事件集 */
 };
 
 static void *poll_init(struct event_base *);
-static int poll_add(struct event_base *, int, short old, short events, void *idx);
-static int poll_del(struct event_base *, int, short old, short events, void *idx);
+static int poll_add(
+	struct event_base *, int, short old, short events, void *idx);
+static int poll_del(
+	struct event_base *, int, short old, short events, void *idx);
 static int poll_dispatch(struct event_base *, struct timeval *);
 static void poll_dealloc(struct event_base *);
 
@@ -91,7 +92,7 @@ const struct eventop pollops = {
 	poll_dispatch,
 	poll_dealloc,
 	1, /* need_reinit */
-	EV_FEATURE_FDS|EARLY_CLOSE_IF_HAVE_RDHUP,
+	EV_FEATURE_FDS | EARLY_CLOSE_IF_HAVE_RDHUP,
 	sizeof(struct pollidx),
 };
 
@@ -118,14 +119,14 @@ poll_check_ok(struct pollop *pop)
 	struct event *ev;
 
 	for (i = 0; i < pop->fd_count; ++i) {
-		idx = pop->idxplus1_by_fd[i]-1;
+		idx = pop->idxplus1_by_fd[i] - 1;
 		if (idx < 0)
 			continue;
 		EVUTIL_ASSERT(pop->event_set[idx].fd == i);
 	}
 	for (i = 0; i < pop->nfds; ++i) {
 		struct pollfd *pfd = &pop->event_set[i];
-		EVUTIL_ASSERT(pop->idxplus1_by_fd[pfd->fd] == i+1);
+		EVUTIL_ASSERT(pop->idxplus1_by_fd[pfd->fd] == i + 1);
 	}
 }
 #else
@@ -152,8 +153,8 @@ poll_dispatch(struct event_base *base, struct timeval *tv)
 		 * polling. If we're not multithreaded, then we'll skip the
 		 * copy step here to save memory and time. */
 		if (pop->realloc_copy) {
-			struct pollfd *tmp = mm_realloc(pop->event_set_copy,
-			    pop->event_count * sizeof(struct pollfd));
+			struct pollfd *tmp = mm_realloc(
+				pop->event_set_copy, pop->event_count * sizeof(struct pollfd));
 			if (tmp == NULL) {
 				event_warn("realloc");
 				return -1;
@@ -161,8 +162,8 @@ poll_dispatch(struct event_base *base, struct timeval *tv)
 			pop->event_set_copy = tmp;
 			pop->realloc_copy = 0;
 		}
-		memcpy(pop->event_set_copy, pop->event_set,
-		    sizeof(struct pollfd)*nfds);
+		memcpy(
+			pop->event_set_copy, pop->event_set, sizeof(struct pollfd) * nfds);
 		event_set = pop->event_set_copy;
 	} else {
 		event_set = pop->event_set;
@@ -209,8 +210,8 @@ poll_dispatch(struct event_base *base, struct timeval *tv)
 		res = 0;
 
 		/* If the file gets closed notify */
-		if (what & (POLLHUP|POLLERR|POLLNVAL))
-			what |= POLLIN|POLLOUT;
+		if (what & (POLLHUP | POLLERR | POLLNVAL))
+			what |= POLLIN | POLLOUT;
 		if (what & POLLIN)
 			res |= EV_READ;
 		if (what & POLLOUT)
@@ -235,7 +236,7 @@ poll_add(struct event_base *base, int fd, short old, short events, void *idx_)
 	int i;
 
 	EVUTIL_ASSERT((events & EV_SIGNAL) == 0);
-	if (!(events & (EV_READ|EV_WRITE|EV_CLOSED)))
+	if (!(events & (EV_READ | EV_WRITE | EV_CLOSED)))
 		return (0);
 
 	poll_check_ok(pop);
@@ -249,8 +250,8 @@ poll_add(struct event_base *base, int fd, short old, short events, void *idx_)
 			tmp_event_count = pop->event_count * 2;
 
 		/* We need more file descriptors */
-		tmp_event_set = mm_realloc(pop->event_set,
-				 tmp_event_count * sizeof(struct pollfd));
+		tmp_event_set =
+			mm_realloc(pop->event_set, tmp_event_count * sizeof(struct pollfd));
 		if (tmp_event_set == NULL) {
 			event_warn("realloc");
 			return (-1);
@@ -298,7 +299,7 @@ poll_del(struct event_base *base, int fd, short old, short events, void *idx_)
 	int i;
 
 	EVUTIL_ASSERT((events & EV_SIGNAL) == 0);
-	if (!(events & (EV_READ|EV_WRITE|EV_CLOSED)))
+	if (!(events & (EV_READ | EV_WRITE | EV_CLOSED)))
 		return (0);
 
 	poll_check_ok(pop);
@@ -329,7 +330,7 @@ poll_del(struct event_base *base, int fd, short old, short events, void *idx_)
 		 * position.
 		 */
 		memcpy(&pop->event_set[i], &pop->event_set[pop->nfds],
-		       sizeof(struct pollfd));
+			sizeof(struct pollfd));
 		idx = evmap_io_get_fdinfo_(&base->io, pop->event_set[i].fd);
 		EVUTIL_ASSERT(idx);
 		EVUTIL_ASSERT(idx->idxplus1 == pop->nfds + 1);

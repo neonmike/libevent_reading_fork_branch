@@ -112,7 +112,7 @@ evutil_open_closeonexec_(const char *pathname, int flags, unsigned mode)
 	int fd;
 
 #ifdef O_CLOEXEC
-	fd = open(pathname, flags|O_CLOEXEC, (mode_t)mode);
+	fd = open(pathname, flags | O_CLOEXEC, (mode_t)mode);
 	if (fd >= 0 || errno == EINVAL)
 		return fd;
 	/* If we got an EINVAL, fall through and try without O_CLOEXEC */
@@ -142,13 +142,13 @@ evutil_open_closeonexec_(const char *pathname, int flags, unsigned mode)
    Used internally only; may go away in a future version.
  */
 int
-evutil_read_file_(const char *filename, char **content_out, size_t *len_out,
-    int is_binary)
+evutil_read_file_(
+	const char *filename, char **content_out, size_t *len_out, int is_binary)
 {
 	int fd, r;
 	struct stat st;
 	char *mem;
-	size_t read_so_far=0;
+	size_t read_so_far = 0;
 	int mode = O_RDONLY;
 
 	EVUTIL_ASSERT(content_out);
@@ -164,8 +164,7 @@ evutil_read_file_(const char *filename, char **content_out, size_t *len_out,
 	fd = evutil_open_closeonexec_(filename, mode, 0);
 	if (fd < 0)
 		return -1;
-	if (fstat(fd, &st) || st.st_size < 0 ||
-	    st.st_size > EV_SSIZE_MAX-1 ) {
+	if (fstat(fd, &st) || st.st_size < 0 || st.st_size > EV_SSIZE_MAX - 1) {
 		close(fd);
 		return -2;
 	}
@@ -180,7 +179,8 @@ evutil_read_file_(const char *filename, char **content_out, size_t *len_out,
 #else
 #define N_TO_READ(x) (x)
 #endif
-	while ((r = read(fd, mem+read_so_far, N_TO_READ(st.st_size - read_so_far))) > 0) {
+	while ((r = read(fd, mem + read_so_far,
+				N_TO_READ(st.st_size - read_so_far))) > 0) {
 		read_so_far += r;
 		if (read_so_far >= (size_t)st.st_size)
 			break;
@@ -209,8 +209,8 @@ evutil_socketpair(int family, int type, int protocol, evutil_socket_t fd[2])
 }
 
 int
-evutil_ersatz_socketpair_(int family, int type, int protocol,
-    evutil_socket_t fd[2])
+evutil_ersatz_socketpair_(
+	int family, int type, int protocol, evutil_socket_t fd[2])
 {
 	/* This code is originally from Tor.  Used with permission. */
 
@@ -232,7 +232,7 @@ evutil_ersatz_socketpair_(int family, int type, int protocol,
 	ev_socklen_t size;
 	int saved_errno = -1;
 	int family_test;
-	
+
 	family_test = family != AF_INET;
 #ifdef AF_UNIX
 	family_test = family_test && (family != AF_UNIX);
@@ -241,7 +241,7 @@ evutil_ersatz_socketpair_(int family, int type, int protocol,
 		EVUTIL_SET_SOCKET_ERROR(ERR(EAFNOSUPPORT));
 		return -1;
 	}
-	
+
 	if (!fd) {
 		EVUTIL_SET_SOCKET_ERROR(ERR(EINVAL));
 		return -1;
@@ -253,9 +253,9 @@ evutil_ersatz_socketpair_(int family, int type, int protocol,
 	memset(&listen_addr, 0, sizeof(listen_addr));
 	listen_addr.sin_family = AF_INET;
 	listen_addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-	listen_addr.sin_port = 0;	/* kernel chooses port.	 */
-	if (bind(listener, (struct sockaddr *) &listen_addr, sizeof (listen_addr))
-		== -1)
+	listen_addr.sin_port = 0; /* kernel chooses port.	 */
+	if (bind(listener, (struct sockaddr *)&listen_addr, sizeof(listen_addr)) ==
+		-1)
 		goto tidy_up_and_fail;
 	if (listen(listener, 1) == -1)
 		goto tidy_up_and_fail;
@@ -268,28 +268,28 @@ evutil_ersatz_socketpair_(int family, int type, int protocol,
 
 	/* We want to find out the port number to connect to.  */
 	size = sizeof(connect_addr);
-	if (getsockname(listener, (struct sockaddr *) &connect_addr, &size) == -1)
+	if (getsockname(listener, (struct sockaddr *)&connect_addr, &size) == -1)
 		goto tidy_up_and_fail;
-	if (size != sizeof (connect_addr))
+	if (size != sizeof(connect_addr))
 		goto abort_tidy_up_and_fail;
-	if (connect(connector, (struct sockaddr *) &connect_addr,
-				sizeof(connect_addr)) == -1)
+	if (connect(connector, (struct sockaddr *)&connect_addr,
+			sizeof(connect_addr)) == -1)
 		goto tidy_up_and_fail;
 
 	size = sizeof(listen_addr);
-	acceptor = accept(listener, (struct sockaddr *) &listen_addr, &size);
+	acceptor = accept(listener, (struct sockaddr *)&listen_addr, &size);
 	if (acceptor < 0)
 		goto tidy_up_and_fail;
 	if (size != sizeof(listen_addr))
 		goto abort_tidy_up_and_fail;
 	/* Now check we are talking to ourself by matching port and host on the
 	   two sockets.	 */
-	if (getsockname(connector, (struct sockaddr *) &connect_addr, &size) == -1)
+	if (getsockname(connector, (struct sockaddr *)&connect_addr, &size) == -1)
 		goto tidy_up_and_fail;
-	if (size != sizeof (connect_addr)
-		|| listen_addr.sin_family != connect_addr.sin_family
-		|| listen_addr.sin_addr.s_addr != connect_addr.sin_addr.s_addr
-		|| listen_addr.sin_port != connect_addr.sin_port)
+	if (size != sizeof(connect_addr) ||
+		listen_addr.sin_family != connect_addr.sin_family ||
+		listen_addr.sin_addr.s_addr != connect_addr.sin_addr.s_addr ||
+		listen_addr.sin_port != connect_addr.sin_port)
 		goto abort_tidy_up_and_fail;
 	evutil_closesocket(listener);
 	fd[0] = connector;
@@ -297,9 +297,9 @@ evutil_ersatz_socketpair_(int family, int type, int protocol,
 
 	return 0;
 
- abort_tidy_up_and_fail:
+abort_tidy_up_and_fail:
 	saved_errno = ERR(ECONNABORTED);
- tidy_up_and_fail:
+tidy_up_and_fail:
 	if (saved_errno < 0)
 		saved_errno = EVUTIL_SOCKET_ERROR();
 	if (listener != -1)
@@ -369,8 +369,8 @@ evutil_make_listen_socket_reuseable(evutil_socket_t sock)
 	/* REUSEADDR on Unix means, "don't hang on to this address after the
 	 * listener is closed."  On Windows, though, it means "don't keep other
 	 * processes from binding to this address while we're using it. */
-	return setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (void*) &one,
-	    (ev_socklen_t)sizeof(one));
+	return setsockopt(sock, SOL_SOCKET, SO_REUSEADDR, (void *)&one,
+		(ev_socklen_t)sizeof(one));
 #else
 	return 0;
 #endif
@@ -383,8 +383,8 @@ evutil_make_listen_socket_reuseable_port(evutil_socket_t sock)
 	int one = 1;
 	/* REUSEPORT on Linux 3.9+ means, "Multiple servers (processes or
 	 * threads) can bind to the same port if they each set the option. */
-	return setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, (void*) &one,
-	    (ev_socklen_t)sizeof(one));
+	return setsockopt(sock, SOL_SOCKET, SO_REUSEPORT, (void *)&one,
+		(ev_socklen_t)sizeof(one));
 #else
 	return 0;
 #endif
@@ -395,8 +395,8 @@ evutil_make_listen_socket_ipv6only(evutil_socket_t sock)
 {
 #if defined(IPV6_V6ONLY)
 	int one = 1;
-	return setsockopt(sock, IPPROTO_IPV6, IPV6_V6ONLY, (void*) &one,
-	    (ev_socklen_t)sizeof(one));
+	return setsockopt(sock, IPPROTO_IPV6, IPV6_V6ONLY, (void *)&one,
+		(ev_socklen_t)sizeof(one)); // 控制该套接字是否只接受 IPv6 连接。
 #endif
 	return 0;
 }
@@ -408,9 +408,9 @@ evutil_make_tcp_listen_socket_deferred(evutil_socket_t sock)
 	int one = 1;
 
 	/* TCP_DEFER_ACCEPT tells the kernel to call defer accept() only after data
-	 * has arrived and ready to read */ 
-	return setsockopt(sock, IPPROTO_TCP, TCP_DEFER_ACCEPT, &one,
-		(ev_socklen_t)sizeof(one)); 
+	 * has arrived and ready to read */
+	return setsockopt(
+		sock, IPPROTO_TCP, TCP_DEFER_ACCEPT, &one, (ev_socklen_t)sizeof(one));
 #endif
 	return 0;
 }
@@ -473,7 +473,7 @@ evutil_strtoll(const char *s, char **endptr, int base)
 	ev_int64_t r;
 	if (base != 10)
 		return 0;
-	r = (ev_int64_t) _atoi64(s);
+	r = (ev_int64_t)_atoi64(s);
 	while (isspace(*s))
 		++s;
 	if (*s == '-')
@@ -481,10 +481,10 @@ evutil_strtoll(const char *s, char **endptr, int base)
 	while (isdigit(*s))
 		++s;
 	if (endptr)
-		*endptr = (char*) s;
+		*endptr = (char *)s;
 	return r;
 #elif defined(_WIN32)
-	return (ev_int64_t) _strtoi64(s, endptr, base);
+	return (ev_int64_t)_strtoi64(s, endptr, base);
 #elif defined(EVENT__SIZEOF_LONG_LONG) && EVENT__SIZEOF_LONG_LONG == 8
 	long long r;
 	int n;
@@ -493,11 +493,11 @@ evutil_strtoll(const char *s, char **endptr, int base)
 	if (base == 10) {
 		n = sscanf(s, "%lld", &r);
 	} else {
-		unsigned long long ru=0;
+		unsigned long long ru = 0;
 		n = sscanf(s, "%llx", &ru);
 		if (ru > EV_INT64_MAX)
 			return 0;
-		r = (long long) ru;
+		r = (long long)ru;
 	}
 	if (n != 1)
 		return 0;
@@ -513,7 +513,7 @@ evutil_strtoll(const char *s, char **endptr, int base)
 			++s;
 	}
 	if (endptr)
-		*endptr = (char*) s;
+		*endptr = (char *)s;
 	return r;
 #else
 #error "I don't know how to parse 64-bit integers."
@@ -524,11 +524,10 @@ evutil_strtoll(const char *s, char **endptr, int base)
 int
 evutil_socket_geterror(evutil_socket_t sock)
 {
-	int optval, optvallen=sizeof(optval);
+	int optval, optvallen = sizeof(optval);
 	int err = WSAGetLastError();
 	if (err == WSAEWOULDBLOCK && sock >= 0) {
-		if (getsockopt(sock, SOL_SOCKET, SO_ERROR, (void*)&optval,
-					   &optvallen))
+		if (getsockopt(sock, SOL_SOCKET, SO_ERROR, (void *)&optval, &optvallen))
 			return err;
 		if (optval)
 			return optval;
@@ -540,7 +539,8 @@ evutil_socket_geterror(evutil_socket_t sock)
 /* XXX we should use an enum here. */
 /* 2 for connection refused, 1 for connected, 0 for not yet, -1 for error. */
 int
-evutil_socket_connect_(evutil_socket_t *fd_ptr, const struct sockaddr *sa, int socklen)
+evutil_socket_connect_(
+	evutil_socket_t *fd_ptr, const struct sockaddr *sa, int socklen)
 {
 	int made_fd = 0;
 
@@ -582,7 +582,7 @@ evutil_socket_finished_connecting_(evutil_socket_t fd)
 	int e;
 	ev_socklen_t elen = sizeof(e);
 
-	if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (void*)&e, &elen) < 0)
+	if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (void *)&e, &elen) < 0)
 		return -1;
 
 	if (e) {
@@ -595,12 +595,12 @@ evutil_socket_finished_connecting_(evutil_socket_t fd)
 	return 1;
 }
 
-#if (EVUTIL_AI_PASSIVE|EVUTIL_AI_CANONNAME|EVUTIL_AI_NUMERICHOST| \
-     EVUTIL_AI_NUMERICSERV|EVUTIL_AI_V4MAPPED|EVUTIL_AI_ALL| \
-     EVUTIL_AI_ADDRCONFIG) != \
-    (EVUTIL_AI_PASSIVE^EVUTIL_AI_CANONNAME^EVUTIL_AI_NUMERICHOST^ \
-     EVUTIL_AI_NUMERICSERV^EVUTIL_AI_V4MAPPED^EVUTIL_AI_ALL^ \
-     EVUTIL_AI_ADDRCONFIG)
+#if (EVUTIL_AI_PASSIVE | EVUTIL_AI_CANONNAME | EVUTIL_AI_NUMERICHOST | \
+	 EVUTIL_AI_NUMERICSERV | EVUTIL_AI_V4MAPPED | EVUTIL_AI_ALL |      \
+	 EVUTIL_AI_ADDRCONFIG) !=                                          \
+	(EVUTIL_AI_PASSIVE ^ EVUTIL_AI_CANONNAME ^ EVUTIL_AI_NUMERICHOST ^ \
+		EVUTIL_AI_NUMERICSERV ^ EVUTIL_AI_V4MAPPED ^ EVUTIL_AI_ALL ^   \
+		EVUTIL_AI_ADDRCONFIG)
 #error "Some of our EVUTIL_AI_* flags seem to overlap with system AI_* flags"
 #endif
 
@@ -612,41 +612,45 @@ evutil_socket_finished_connecting_(evutil_socket_t fd)
 static int have_checked_interfaces, had_ipv4_address, had_ipv6_address;
 
 /* True iff the IPv4 address 'addr', in host order, is in 127.0.0.0/8 */
-static inline int evutil_v4addr_is_localhost(ev_uint32_t addr)
-{ return addr>>24 == 127; }
+static inline int
+evutil_v4addr_is_localhost(ev_uint32_t addr)
+{
+	return addr >> 24 == 127;
+}
 
 /* True iff the IPv4 address 'addr', in host order, is link-local
  * 169.254.0.0/16 (RFC3927) */
-static inline int evutil_v4addr_is_linklocal(ev_uint32_t addr)
-{ return ((addr & 0xffff0000U) == 0xa9fe0000U); }
+static inline int
+evutil_v4addr_is_linklocal(ev_uint32_t addr)
+{
+	return ((addr & 0xffff0000U) == 0xa9fe0000U);
+}
 
 /* True iff the IPv4 address 'addr', in host order, is a class D
  * (multiclass) address.  */
-static inline int evutil_v4addr_is_classd(ev_uint32_t addr)
-{ return ((addr>>24) & 0xf0) == 0xe0; }
+static inline int
+evutil_v4addr_is_classd(ev_uint32_t addr)
+{
+	return ((addr >> 24) & 0xf0) == 0xe0;
+}
 
 int
 evutil_v4addr_is_local_(const struct in_addr *in)
 {
 	const ev_uint32_t addr = ntohl(in->s_addr);
-	return addr == INADDR_ANY ||
-		evutil_v4addr_is_localhost(addr) ||
-		evutil_v4addr_is_linklocal(addr) ||
-		evutil_v4addr_is_classd(addr);
+	return addr == INADDR_ANY || evutil_v4addr_is_localhost(addr) ||
+		   evutil_v4addr_is_linklocal(addr) || evutil_v4addr_is_classd(addr);
 }
 int
 evutil_v6addr_is_local_(const struct in6_addr *in)
 {
-	static const char ZEROES[] =
-		"\x00\x00\x00\x00\x00\x00\x00\x00"
-		"\x00\x00\x00\x00\x00\x00\x00\x00";
+	static const char ZEROES[] = "\x00\x00\x00\x00\x00\x00\x00\x00"
+								 "\x00\x00\x00\x00\x00\x00\x00\x00";
 
 	const unsigned char *addr = (const unsigned char *)in->s6_addr;
-	return !memcmp(addr, ZEROES, 8) ||
-		((addr[0] & 0xfe) == 0xfc) ||
-		(addr[0] == 0xfe && (addr[1] & 0xc0) == 0x80) ||
-		(addr[0] == 0xfe && (addr[1] & 0xc0) == 0xc0) ||
-		(addr[0] == 0xff);
+	return !memcmp(addr, ZEROES, 8) || ((addr[0] & 0xfe) == 0xfc) ||
+		   (addr[0] == 0xfe && (addr[1] & 0xc0) == 0x80) ||
+		   (addr[0] == 0xfe && (addr[1] & 0xc0) == 0xc0) || (addr[0] == 0xff);
 }
 
 static void
@@ -668,8 +672,8 @@ evutil_found_ifaddr(const struct sockaddr *sa)
 }
 
 #ifdef _WIN32
-typedef ULONG (WINAPI *GetAdaptersAddresses_fn_t)(
-              ULONG, ULONG, PVOID, PIP_ADAPTER_ADDRESSES, PULONG);
+typedef ULONG(WINAPI *GetAdaptersAddresses_fn_t)(
+	ULONG, ULONG, PVOID, PIP_ADAPTER_ADDRESSES, PULONG);
 #endif
 
 static int
@@ -704,18 +708,18 @@ evutil_check_ifaddrs(void)
 	IP_ADAPTER_ADDRESSES *addresses = NULL, *address;
 	int result = -1;
 
-#define FLAGS (GAA_FLAG_SKIP_ANYCAST | \
-               GAA_FLAG_SKIP_MULTICAST | \
-               GAA_FLAG_SKIP_DNS_SERVER)
+#define FLAGS \
+	(GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER)
 
 	if (!lib)
 		goto done;
 
-	if (!(fn = (GetAdaptersAddresses_fn_t) GetProcAddress(lib, "GetAdaptersAddresses")))
+	if (!(fn = (GetAdaptersAddresses_fn_t)GetProcAddress(
+			  lib, "GetAdaptersAddresses")))
 		goto done;
 
 	/* Guess how much space we need. */
-	size = 15*1024;
+	size = 15 * 1024;
 	addresses = mm_malloc(size);
 	if (!addresses)
 		goto done;
@@ -796,19 +800,19 @@ evutil_check_interfaces(void)
 
 	/* XXX some errnos mean 'no address'; some mean 'not enough sockets'. */
 	if ((fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)) >= 0 &&
-	    connect(fd, (struct sockaddr*)&sin, sizeof(sin)) == 0 &&
-	    getsockname(fd, (struct sockaddr*)&sin_out, &sin_out_len) == 0) {
+		connect(fd, (struct sockaddr *)&sin, sizeof(sin)) == 0 &&
+		getsockname(fd, (struct sockaddr *)&sin_out, &sin_out_len) == 0) {
 		/* We might have an IPv4 interface. */
-		evutil_found_ifaddr((struct sockaddr*) &sin_out);
+		evutil_found_ifaddr((struct sockaddr *)&sin_out);
 	}
 	if (fd >= 0)
 		evutil_closesocket(fd);
 
 	if ((fd = socket(AF_INET6, SOCK_DGRAM, IPPROTO_UDP)) >= 0 &&
-	    connect(fd, (struct sockaddr*)&sin6, sizeof(sin6)) == 0 &&
-	    getsockname(fd, (struct sockaddr*)&sin6_out, &sin6_out_len) == 0) {
+		connect(fd, (struct sockaddr *)&sin6, sizeof(sin6)) == 0 &&
+		getsockname(fd, (struct sockaddr *)&sin6_out, &sin6_out_len) == 0) {
 		/* We might have an IPv6 interface. */
-		evutil_found_ifaddr((struct sockaddr*) &sin6_out);
+		evutil_found_ifaddr((struct sockaddr *)&sin6_out);
 	}
 
 	if (fd >= 0)
@@ -830,7 +834,7 @@ evutil_check_interfaces(void)
  */
 struct evutil_addrinfo *
 evutil_new_addrinfo_(struct sockaddr *sa, ev_socklen_t socklen,
-    const struct evutil_addrinfo *hints)
+	const struct evutil_addrinfo *hints)
 {
 	struct evutil_addrinfo *res;
 	EVUTIL_ASSERT(hints);
@@ -840,11 +844,13 @@ evutil_new_addrinfo_(struct sockaddr *sa, ev_socklen_t socklen,
 		struct evutil_addrinfo *r1, *r2;
 		struct evutil_addrinfo tmp;
 		memcpy(&tmp, hints, sizeof(tmp));
-		tmp.ai_socktype = SOCK_STREAM; tmp.ai_protocol = IPPROTO_TCP;
+		tmp.ai_socktype = SOCK_STREAM;
+		tmp.ai_protocol = IPPROTO_TCP;
 		r1 = evutil_new_addrinfo_(sa, socklen, &tmp);
 		if (!r1)
 			return NULL;
-		tmp.ai_socktype = SOCK_DGRAM; tmp.ai_protocol = IPPROTO_UDP;
+		tmp.ai_socktype = SOCK_DGRAM;
+		tmp.ai_protocol = IPPROTO_UDP;
 		r2 = evutil_new_addrinfo_(sa, socklen, &tmp);
 		if (!r2) {
 			evutil_freeaddrinfo(r1);
@@ -855,11 +861,11 @@ evutil_new_addrinfo_(struct sockaddr *sa, ev_socklen_t socklen,
 	}
 
 	/* We're going to allocate extra space to hold the sockaddr. */
-	res = mm_calloc(1,sizeof(struct evutil_addrinfo)+socklen);
+	res = mm_calloc(1, sizeof(struct evutil_addrinfo) + socklen);
 	if (!res)
 		return NULL;
-	res->ai_addr = (struct sockaddr*)
-	    (((char*)res) + sizeof(struct evutil_addrinfo));
+	res->ai_addr =
+		(struct sockaddr *)(((char *)res) + sizeof(struct evutil_addrinfo));
 	memcpy(res->ai_addr, sa, socklen);
 	res->ai_addrlen = socklen;
 	res->ai_family = sa->sa_family; /* Same or not? XXX */
@@ -874,8 +880,8 @@ evutil_new_addrinfo_(struct sockaddr *sa, ev_socklen_t socklen,
  * the list.  Either element can be NULL, in which case we return the element
  * that is not NULL. */
 struct evutil_addrinfo *
-evutil_addrinfo_append_(struct evutil_addrinfo *first,
-    struct evutil_addrinfo *append)
+evutil_addrinfo_append_(
+	struct evutil_addrinfo *first, struct evutil_addrinfo *append)
 {
 	struct evutil_addrinfo *ai = first;
 	if (!ai)
@@ -891,9 +897,9 @@ static int
 parse_numeric_servname(const char *servname)
 {
 	int n;
-	char *endptr=NULL;
-	n = (int) strtol(servname, &endptr, 10);
-	if (n>=0 && n <= 65535 && servname[0] && endptr && !endptr[0])
+	char *endptr = NULL;
+	n = (int)strtol(servname, &endptr, 10);
+	if (n >= 0 && n <= 65535 && servname[0] && endptr && !endptr[0])
 		return n;
 	else
 		return -1;
@@ -904,10 +910,10 @@ parse_numeric_servname(const char *servname)
  */
 static int
 evutil_parse_servname(const char *servname, const char *protocol,
-    const struct evutil_addrinfo *hints)
+	const struct evutil_addrinfo *hints)
 {
 	int n = parse_numeric_servname(servname);
-	if (n>=0)
+	if (n >= 0)
 		return n;
 #if defined(EVENT__HAVE_GETSERVBYNAME) || defined(_WIN32)
 	if (!(hints->ai_flags & EVUTIL_AI_NUMERICSERV)) {
@@ -938,11 +944,11 @@ evutil_unparse_protoname(int proto)
 #endif
 	default:
 #ifdef EVENT__HAVE_GETPROTOBYNUMBER
-		{
-			struct protoent *ent = getprotobynumber(proto);
-			if (ent)
-				return ent->p_name;
-		}
+	{
+		struct protoent *ent = getprotobynumber(proto);
+		if (ent)
+			return ent->p_name;
+	}
 #endif
 		return NULL;
 	}
@@ -991,7 +997,7 @@ evutil_getaddrinfo_infer_protocols(struct evutil_addrinfo *hints)
  */
 int
 evutil_getaddrinfo_common_(const char *nodename, const char *servname,
-    struct evutil_addrinfo *hints, struct evutil_addrinfo **res, int *portnum)
+	struct evutil_addrinfo *hints, struct evutil_addrinfo **res, int *portnum)
 {
 	int port = 0;
 	unsigned int if_index;
@@ -1002,7 +1008,7 @@ evutil_getaddrinfo_common_(const char *nodename, const char *servname,
 
 	/* We only understand 3 families */
 	if (hints->ai_family != PF_UNSPEC && hints->ai_family != PF_INET &&
-	    hints->ai_family != PF_INET6)
+		hints->ai_family != PF_INET6)
 		return EVUTIL_EAI_FAMILY;
 
 	evutil_getaddrinfo_infer_protocols(hints);
@@ -1021,7 +1027,7 @@ evutil_getaddrinfo_common_(const char *nodename, const char *servname,
 	/* If we have no node name, then we're supposed to bind to 'any' and
 	 * connect to localhost. */
 	if (nodename == NULL) {
-		struct evutil_addrinfo *res4=NULL, *res6=NULL;
+		struct evutil_addrinfo *res4 = NULL, *res6 = NULL;
 		if (hints->ai_family != PF_INET) { /* INET6 or UNSPEC. */
 			struct sockaddr_in6 sin6;
 			memset(&sin6, 0, sizeof(sin6));
@@ -1033,8 +1039,8 @@ evutil_getaddrinfo_common_(const char *nodename, const char *servname,
 				/* connect to ::1 */
 				sin6.sin6_addr.s6_addr[15] = 1;
 			}
-			res6 = evutil_new_addrinfo_((struct sockaddr*)&sin6,
-			    sizeof(sin6), hints);
+			res6 = evutil_new_addrinfo_(
+				(struct sockaddr *)&sin6, sizeof(sin6), hints);
 			if (!res6)
 				return EVUTIL_EAI_MEMORY;
 		}
@@ -1050,8 +1056,8 @@ evutil_getaddrinfo_common_(const char *nodename, const char *servname,
 				/* connect to 127.0.0.1 */
 				sin.sin_addr.s_addr = htonl(0x7f000001);
 			}
-			res4 = evutil_new_addrinfo_((struct sockaddr*)&sin,
-			    sizeof(sin), hints);
+			res4 = evutil_new_addrinfo_(
+				(struct sockaddr *)&sin, sizeof(sin), hints);
 			if (!res4) {
 				if (res6)
 					evutil_freeaddrinfo(res6);
@@ -1069,13 +1075,13 @@ evutil_getaddrinfo_common_(const char *nodename, const char *servname,
 		struct sockaddr_in6 sin6;
 		memset(&sin6, 0, sizeof(sin6));
 		if (1 == evutil_inet_pton_scope(
-			AF_INET6, nodename, &sin6.sin6_addr, &if_index)) {
+					 AF_INET6, nodename, &sin6.sin6_addr, &if_index)) {
 			/* Got an ipv6 address. */
 			sin6.sin6_family = AF_INET6;
 			sin6.sin6_port = htons(port);
 			sin6.sin6_scope_id = if_index;
-			*res = evutil_new_addrinfo_((struct sockaddr*)&sin6,
-			    sizeof(sin6), hints);
+			*res = evutil_new_addrinfo_(
+				(struct sockaddr *)&sin6, sizeof(sin6), hints);
 			if (!*res)
 				return EVUTIL_EAI_MEMORY;
 			return 0;
@@ -1086,12 +1092,12 @@ evutil_getaddrinfo_common_(const char *nodename, const char *servname,
 	if (hints->ai_family == PF_INET || hints->ai_family == PF_UNSPEC) {
 		struct sockaddr_in sin;
 		memset(&sin, 0, sizeof(sin));
-		if (1==evutil_inet_pton(AF_INET, nodename, &sin.sin_addr)) {
+		if (1 == evutil_inet_pton(AF_INET, nodename, &sin.sin_addr)) {
 			/* Got an ipv4 address. */
 			sin.sin_family = AF_INET;
 			sin.sin_port = htons(port);
-			*res = evutil_new_addrinfo_((struct sockaddr*)&sin,
-			    sizeof(sin), hints);
+			*res = evutil_new_addrinfo_(
+				(struct sockaddr *)&sin, sizeof(sin), hints);
 			if (!*res)
 				return EVUTIL_EAI_MEMORY;
 			return 0;
@@ -1118,51 +1124,51 @@ evutil_getaddrinfo_common_(const char *nodename, const char *servname,
  * the native getaddrinfo */
 static const unsigned int ALL_NONNATIVE_AI_FLAGS =
 #ifndef AI_PASSIVE
-    EVUTIL_AI_PASSIVE |
+	EVUTIL_AI_PASSIVE |
 #endif
 #ifndef AI_CANONNAME
-    EVUTIL_AI_CANONNAME |
+	EVUTIL_AI_CANONNAME |
 #endif
 #ifndef AI_NUMERICHOST
-    EVUTIL_AI_NUMERICHOST |
+	EVUTIL_AI_NUMERICHOST |
 #endif
 #ifndef AI_NUMERICSERV
-    EVUTIL_AI_NUMERICSERV |
+	EVUTIL_AI_NUMERICSERV |
 #endif
 #ifndef AI_ADDRCONFIG
-    EVUTIL_AI_ADDRCONFIG |
+	EVUTIL_AI_ADDRCONFIG |
 #endif
 #ifndef AI_ALL
-    EVUTIL_AI_ALL |
+	EVUTIL_AI_ALL |
 #endif
 #ifndef AI_V4MAPPED
-    EVUTIL_AI_V4MAPPED |
+	EVUTIL_AI_V4MAPPED |
 #endif
-    EVUTIL_AI_LIBEVENT_ALLOCATED;
+	EVUTIL_AI_LIBEVENT_ALLOCATED;
 
 static const unsigned int ALL_NATIVE_AI_FLAGS =
 #ifdef AI_PASSIVE
-    AI_PASSIVE |
+	AI_PASSIVE |
 #endif
 #ifdef AI_CANONNAME
-    AI_CANONNAME |
+	AI_CANONNAME |
 #endif
 #ifdef AI_NUMERICHOST
-    AI_NUMERICHOST |
+	AI_NUMERICHOST |
 #endif
 #ifdef AI_NUMERICSERV
-    AI_NUMERICSERV |
+	AI_NUMERICSERV |
 #endif
 #ifdef AI_ADDRCONFIG
-    AI_ADDRCONFIG |
+	AI_ADDRCONFIG |
 #endif
 #ifdef AI_ALL
-    AI_ALL |
+	AI_ALL |
 #endif
 #ifdef AI_V4MAPPED
-    AI_V4MAPPED |
+	AI_V4MAPPED |
 #endif
-    0;
+	0;
 #endif
 
 #ifndef USE_NATIVE_GETADDRINFO
@@ -1170,15 +1176,15 @@ static const unsigned int ALL_NATIVE_AI_FLAGS =
  * a struct hostent.
  */
 static struct evutil_addrinfo *
-addrinfo_from_hostent(const struct hostent *ent,
-    int port, const struct evutil_addrinfo *hints)
+addrinfo_from_hostent(
+	const struct hostent *ent, int port, const struct evutil_addrinfo *hints)
 {
 	int i;
 	struct sockaddr_in sin;
 	struct sockaddr_in6 sin6;
 	struct sockaddr *sa;
 	int socklen;
-	struct evutil_addrinfo *res=NULL, *ai;
+	struct evutil_addrinfo *res = NULL, *ai;
 	void *addrp;
 
 	if (ent->h_addrtype == PF_INET) {
@@ -1248,30 +1254,31 @@ evutil_adjust_hints_for_addrconfig_(struct evutil_addrinfo *hints)
 }
 
 #ifdef USE_NATIVE_GETADDRINFO
-static int need_numeric_port_hack_=0;
-static int need_socktype_protocol_hack_=0;
-static int tested_for_getaddrinfo_hacks=0;
+static int need_numeric_port_hack_ = 0;
+static int need_socktype_protocol_hack_ = 0;
+static int tested_for_getaddrinfo_hacks = 0;
 
 /* Some older BSDs (like OpenBSD up to 4.6) used to believe that
    giving a numeric port without giving an ai_socktype was verboten.
    We test for this so we can apply an appropriate workaround.  If it
    turns out that the bug is present, then:
 
-    - If nodename==NULL and servname is numeric, we build an answer
-      ourselves using evutil_getaddrinfo_common_().
+	- If nodename==NULL and servname is numeric, we build an answer
+	  ourselves using evutil_getaddrinfo_common_().
 
-    - If nodename!=NULL and servname is numeric, then we set
-      servname=NULL when calling getaddrinfo, and post-process the
-      result to set the ports on it.
+	- If nodename!=NULL and servname is numeric, then we set
+	  servname=NULL when calling getaddrinfo, and post-process the
+	  result to set the ports on it.
 
    We test for this bug at runtime, since otherwise we can't have the
    same binary run on multiple BSD versions.
 
    - Some versions of Solaris believe that it's nice to leave to protocol
-     field set to 0.  We test for this so we can apply an appropriate
-     workaround.
+	 field set to 0.  We test for this so we can apply an appropriate
+	 workaround.
 */
-static struct evutil_addrinfo *ai_find_protocol(struct evutil_addrinfo *ai)
+static struct evutil_addrinfo *
+ai_find_protocol(struct evutil_addrinfo *ai)
 {
 	while (ai) {
 		if (ai->ai_protocol)
@@ -1284,28 +1291,28 @@ static void
 test_for_getaddrinfo_hacks(void)
 {
 	int r, r2;
-	struct evutil_addrinfo *ai=NULL, *ai2=NULL, *ai3=NULL;
+	struct evutil_addrinfo *ai = NULL, *ai2 = NULL, *ai3 = NULL;
 	struct evutil_addrinfo hints;
 
-	memset(&hints,0,sizeof(hints));
+	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = PF_UNSPEC;
 	hints.ai_flags =
 #ifdef AI_NUMERICHOST
-	    AI_NUMERICHOST |
+		AI_NUMERICHOST |
 #endif
 #ifdef AI_NUMERICSERV
-	    AI_NUMERICSERV |
+		AI_NUMERICSERV |
 #endif
-	    0;
+		0;
 	r = getaddrinfo("1.2.3.4", "80", &hints, &ai);
 	getaddrinfo("1.2.3.4", NULL, &hints, &ai3);
 	hints.ai_socktype = SOCK_STREAM;
 	r2 = getaddrinfo("1.2.3.4", "80", &hints, &ai2);
 	if (r2 == 0 && r != 0) {
-		need_numeric_port_hack_=1;
+		need_numeric_port_hack_ = 1;
 	}
 	if (!ai_find_protocol(ai2) || !ai_find_protocol(ai3)) {
-		need_socktype_protocol_hack_=1;
+		need_socktype_protocol_hack_ = 1;
 	}
 
 	if (ai)
@@ -1314,7 +1321,7 @@ test_for_getaddrinfo_hacks(void)
 		freeaddrinfo(ai2);
 	if (ai3)
 		freeaddrinfo(ai3);
-	tested_for_getaddrinfo_hacks=1;
+	tested_for_getaddrinfo_hacks = 1;
 }
 
 static inline int
@@ -1338,13 +1345,13 @@ apply_numeric_port_hack(int port, struct evutil_addrinfo **ai)
 {
 	/* Now we run through the list and set the ports on all of the
 	 * results where ports would make sense. */
-	for ( ; *ai; ai = &(*ai)->ai_next) {
+	for (; *ai; ai = &(*ai)->ai_next) {
 		struct sockaddr *sa = (*ai)->ai_addr;
 		if (sa && sa->sa_family == AF_INET) {
-			struct sockaddr_in *sin = (struct sockaddr_in*)sa;
+			struct sockaddr_in *sin = (struct sockaddr_in *)sa;
 			sin->sin_port = htons(port);
 		} else if (sa && sa->sa_family == AF_INET6) {
-			struct sockaddr_in6 *sin6 = (struct sockaddr_in6*)sa;
+			struct sockaddr_in6 *sin6 = (struct sockaddr_in6 *)sa;
 			sin6->sin6_port = htons(port);
 		} else {
 			/* A numeric port makes no sense here; remove this one
@@ -1383,11 +1390,11 @@ apply_socktype_protocol_hack(struct evutil_addrinfo *ai)
 
 int
 evutil_getaddrinfo(const char *nodename, const char *servname,
-    const struct evutil_addrinfo *hints_in, struct evutil_addrinfo **res)
+	const struct evutil_addrinfo *hints_in, struct evutil_addrinfo **res)
 {
 #ifdef USE_NATIVE_GETADDRINFO
 	struct evutil_addrinfo hints;
-	int portnum=-1, need_np_hack, err;
+	int portnum = -1, need_np_hack, err;
 
 	if (hints_in) {
 		memcpy(&hints, hints_in, sizeof(hints));
@@ -1399,7 +1406,7 @@ evutil_getaddrinfo(const char *nodename, const char *servname,
 #ifndef AI_ADDRCONFIG
 	/* Not every system has AI_ADDRCONFIG, so fake it. */
 	if (hints.ai_family == PF_UNSPEC &&
-	    (hints.ai_flags & EVUTIL_AI_ADDRCONFIG)) {
+		(hints.ai_flags & EVUTIL_AI_ADDRCONFIG)) {
 		evutil_adjust_hints_for_addrconfig_(&hints);
 	}
 #endif
@@ -1407,7 +1414,7 @@ evutil_getaddrinfo(const char *nodename, const char *servname,
 #ifndef AI_NUMERICSERV
 	/* Not every system has AI_NUMERICSERV, so fake it. */
 	if (hints.ai_flags & EVUTIL_AI_NUMERICSERV) {
-		if (servname && parse_numeric_servname(servname)<0)
+		if (servname && parse_numeric_servname(servname) < 0)
 			return EVUTIL_EAI_NONAME;
 	}
 #endif
@@ -1426,11 +1433,9 @@ evutil_getaddrinfo(const char *nodename, const char *servname,
 #ifdef _WIN32
 	{
 		int tmp_port;
-		err = evutil_getaddrinfo_common_(nodename,servname,&hints,
-		    res, &tmp_port);
-		if (err == 0 ||
-		    err == EVUTIL_EAI_MEMORY ||
-		    err == EVUTIL_EAI_NONAME)
+		err = evutil_getaddrinfo_common_(
+			nodename, servname, &hints, res, &tmp_port);
+		if (err == 0 || err == EVUTIL_EAI_MEMORY || err == EVUTIL_EAI_NONAME)
 			return err;
 		/* If we make it here, the system getaddrinfo can
 		 * have a crack at it. */
@@ -1438,12 +1443,12 @@ evutil_getaddrinfo(const char *nodename, const char *servname,
 #endif
 
 	/* See documentation for need_numeric_port_hack above.*/
-	need_np_hack = need_numeric_port_hack() && servname && !hints.ai_socktype
-	    && ((portnum=parse_numeric_servname(servname)) >= 0);
+	need_np_hack = need_numeric_port_hack() && servname && !hints.ai_socktype &&
+				   ((portnum = parse_numeric_servname(servname)) >= 0);
 	if (need_np_hack) {
 		if (!nodename)
 			return evutil_getaddrinfo_common_(
-				NULL,servname,&hints, res, &portnum);
+				NULL, servname, &hints, res, &portnum);
 		servname = NULL;
 	}
 
@@ -1476,7 +1481,7 @@ evutil_getaddrinfo(const char *nodename, const char *servname,
 	}
 	return err;
 #else
-	int port=0, err;
+	int port = 0, err;
 	struct hostent *ent = NULL;
 	struct evutil_addrinfo hints;
 
@@ -1503,13 +1508,11 @@ evutil_getaddrinfo(const char *nodename, const char *servname,
 		char buf[2048];
 		struct hostent hostent;
 		int r;
-		r = gethostbyname_r(nodename, &hostent, buf, sizeof(buf), &ent,
-		    &err);
+		r = gethostbyname_r(nodename, &hostent, buf, sizeof(buf), &ent, &err);
 #elif defined(EVENT__HAVE_GETHOSTBYNAME_R_5_ARG)
 		char buf[2048];
 		struct hostent hostent;
-		ent = gethostbyname_r(nodename, &hostent, buf, sizeof(buf),
-		    &err);
+		ent = gethostbyname_r(nodename, &hostent, buf, sizeof(buf), &err);
 #elif defined(EVENT__HAVE_GETHOSTBYNAME_R_3_ARG)
 		struct hostent_data data;
 		struct hostent hostent;
@@ -1547,7 +1550,7 @@ evutil_getaddrinfo(const char *nodename, const char *servname,
 		}
 
 		if (ent->h_addrtype != hints.ai_family &&
-		    hints.ai_family != PF_UNSPEC) {
+			hints.ai_family != PF_UNSPEC) {
 			/* This wasn't the type we were hoping for.  Too bad
 			 * we never had a chance to ask gethostbyname for what
 			 * we wanted. */
@@ -1564,7 +1567,7 @@ evutil_getaddrinfo(const char *nodename, const char *servname,
 			return EVUTIL_EAI_FAMILY;
 
 		*res = addrinfo_from_hostent(ent, port, &hints);
-		if (! *res)
+		if (!*res)
 			return EVUTIL_EAI_MEMORY;
 	}
 
@@ -1610,17 +1613,16 @@ evutil_set_evdns_getaddrinfo_cancel_fn_(evdns_getaddrinfo_cancel_fn fn)
  * otherwise do a blocking resolve and pass the result to the callback in the
  * way that evdns_getaddrinfo would.
  */
-struct evdns_getaddrinfo_request *evutil_getaddrinfo_async_(
-    struct evdns_base *dns_base,
-    const char *nodename, const char *servname,
-    const struct evutil_addrinfo *hints_in,
-    void (*cb)(int, struct evutil_addrinfo *, void *), void *arg)
+struct evdns_getaddrinfo_request *
+evutil_getaddrinfo_async_(struct evdns_base *dns_base, const char *nodename,
+	const char *servname, const struct evutil_addrinfo *hints_in,
+	void (*cb)(int, struct evutil_addrinfo *, void *), void *arg)
 {
 	if (dns_base && evdns_getaddrinfo_impl) {
 		return evdns_getaddrinfo_impl(
 			dns_base, nodename, servname, hints_in, cb, arg);
 	} else {
-		struct evutil_addrinfo *ai=NULL;
+		struct evutil_addrinfo *ai = NULL;
 		int err;
 		err = evutil_getaddrinfo(nodename, servname, hints_in, &ai);
 		cb(err, ai, arg);
@@ -1628,7 +1630,8 @@ struct evdns_getaddrinfo_request *evutil_getaddrinfo_async_(
 	}
 }
 
-void evutil_getaddrinfo_cancel_async_(struct evdns_getaddrinfo_request *data)
+void
+evutil_getaddrinfo_cancel_async_(struct evdns_getaddrinfo_request *data)
 {
 	if (evdns_getaddrinfo_cancel_impl && data) {
 		evdns_getaddrinfo_cancel_impl(data);
@@ -1683,10 +1686,10 @@ evutil_gai_strerror(int err)
 #ifdef _WIN32
 /* destructively remove a trailing line terminator from s */
 static void
-chomp (char *s)
+chomp(char *s)
 {
 	size_t len;
-	if (s && (len = strlen (s)) > 0 && s[len - 1] == '\n') {
+	if (s && (len = strlen(s)) > 0 && s[len - 1] == '\n') {
 		s[--len] = 0;
 		if (len > 0 && s[len - 1] == '\r')
 			s[--len] = 0;
@@ -1724,7 +1727,7 @@ hash_cached_sock_errs(const struct cached_sock_errs_entry *e)
 
 static inline int
 eq_cached_sock_errs(const struct cached_sock_errs_entry *a,
-		    const struct cached_sock_errs_entry *b)
+	const struct cached_sock_errs_entry *b)
 {
 	return a->code == b->code;
 }
@@ -1733,24 +1736,15 @@ eq_cached_sock_errs(const struct cached_sock_errs_entry *a,
 static void *windows_socket_errors_lock_ = NULL;
 #endif
 
-static HT_HEAD(cached_sock_errs_map, cached_sock_errs_entry)
-     windows_socket_errors = HT_INITIALIZER();
+static HT_HEAD(cached_sock_errs_map,
+	cached_sock_errs_entry) windows_socket_errors = HT_INITIALIZER();
 
-HT_PROTOTYPE(cached_sock_errs_map,
-	     cached_sock_errs_entry,
-	     node,
-	     hash_cached_sock_errs,
-	     eq_cached_sock_errs);
+HT_PROTOTYPE(cached_sock_errs_map, cached_sock_errs_entry, node,
+	hash_cached_sock_errs, eq_cached_sock_errs);
 
-HT_GENERATE(cached_sock_errs_map,
-	    cached_sock_errs_entry,
-	    node,
-	    hash_cached_sock_errs,
-	    eq_cached_sock_errs,
-	    0.5,
-	    mm_malloc,
-	    mm_realloc,
-	    mm_free);
+HT_GENERATE(cached_sock_errs_map, cached_sock_errs_entry, node,
+	hash_cached_sock_errs, eq_cached_sock_errs, 0.5, mm_malloc, mm_realloc,
+	mm_free);
 
 /** Equivalent to strerror, but for windows socket errors. */
 const char *
@@ -1769,10 +1763,10 @@ evutil_socket_error_to_string(int errcode)
 	}
 
 	if (0 != FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM |
-			       FORMAT_MESSAGE_IGNORE_INSERTS |
-			       FORMAT_MESSAGE_ALLOCATE_BUFFER,
-			       NULL, errcode, 0, (char *)&msg, 0, NULL))
-		chomp (msg);	/* because message has trailing newline */
+								FORMAT_MESSAGE_IGNORE_INSERTS |
+								FORMAT_MESSAGE_ALLOCATE_BUFFER,
+				 NULL, errcode, 0, (char *)&msg, 0, NULL))
+		chomp(msg); /* because message has trailing newline */
 	else {
 		size_t len = 50;
 		/* use LocalAlloc because FormatMessage does */
@@ -1784,8 +1778,8 @@ evutil_socket_error_to_string(int errcode)
 		evutil_snprintf(msg, len, "winsock error 0x%08x", errcode);
 	}
 
-	newerr = (struct cached_sock_errs_entry *)
-		mm_malloc(sizeof (struct cached_sock_errs_entry));
+	newerr = (struct cached_sock_errs_entry *)mm_malloc(
+		sizeof(struct cached_sock_errs_entry));
 
 	if (!newerr) {
 		LocalFree(msg);
@@ -1797,7 +1791,7 @@ evutil_socket_error_to_string(int errcode)
 	newerr->msg = msg;
 	HT_INSERT(cached_sock_errs_map, &windows_socket_errors, newerr);
 
- done:
+done:
 	EVLOCK_UNLOCK(windows_socket_errors_lock_, 0);
 
 	return msg;
@@ -1817,12 +1811,9 @@ evutil_free_sock_err_globals(void)
 {
 	struct cached_sock_errs_entry **errs, *tofree;
 
-	for (errs = HT_START(cached_sock_errs_map, &windows_socket_errors)
-		     ; errs; ) {
+	for (errs = HT_START(cached_sock_errs_map, &windows_socket_errors); errs;) {
 		tofree = *errs;
-		errs = HT_NEXT_RMV(cached_sock_errs_map,
-				   &windows_socket_errors,
-				   errs);
+		errs = HT_NEXT_RMV(cached_sock_errs_map, &windows_socket_errors, errs);
 		LocalFree(tofree->msg);
 		mm_free(tofree);
 	}
@@ -1877,15 +1868,15 @@ evutil_vsnprintf(char *buf, size_t buflen, const char *format, va_list ap)
 		r = _vscprintf(format, ap);
 #elif defined(sgi)
 	/* Make sure we always use the correct vsnprintf on IRIX */
-	extern int      _xpg5_vsnprintf(char * __restrict,
-		__SGI_LIBC_NAMESPACE_QUALIFIER size_t,
-		const char * __restrict, /* va_list */ char *);
+	extern int _xpg5_vsnprintf(char *__restrict,
+		__SGI_LIBC_NAMESPACE_QUALIFIER size_t, const char *__restrict,
+		/* va_list */ char *);
 
 	r = _xpg5_vsnprintf(buf, buflen, format, ap);
 #else
 	r = vsnprintf(buf, buflen, format, ap);
 #endif
-	buf[buflen-1] = '\0';
+	buf[buflen - 1] = '\0';
 	return r;
 }
 
@@ -1903,11 +1894,10 @@ evutil_inet_ntop(int af, const void *src, char *dst, size_t len)
 		const ev_uint32_t a = ntohl(in->s_addr);
 		int r;
 		r = evutil_snprintf(dst, len, "%d.%d.%d.%d",
-		    (int)(ev_uint8_t)((a>>24)&0xff),
-		    (int)(ev_uint8_t)((a>>16)&0xff),
-		    (int)(ev_uint8_t)((a>>8 )&0xff),
-		    (int)(ev_uint8_t)((a    )&0xff));
-		if (r<0||(size_t)r>=len)
+			(int)(ev_uint8_t)((a >> 24) & 0xff),
+			(int)(ev_uint8_t)((a >> 16) & 0xff),
+			(int)(ev_uint8_t)((a >> 8) & 0xff), (int)(ev_uint8_t)((a) & 0xff));
+		if (r < 0 || (size_t)r >= len)
 			return NULL;
 		else
 			return dst;
@@ -1915,25 +1905,25 @@ evutil_inet_ntop(int af, const void *src, char *dst, size_t len)
 	} else if (af == AF_INET6) {
 		const struct in6_addr *addr = src;
 		char buf[64], *cp;
-		int longestGapLen = 0, longestGapPos = -1, i,
-			curGapPos = -1, curGapLen = 0;
+		int longestGapLen = 0, longestGapPos = -1, i, curGapPos = -1,
+			curGapLen = 0;
 		ev_uint16_t words[8];
 		for (i = 0; i < 8; ++i) {
-			words[i] =
-			    (((ev_uint16_t)addr->s6_addr[2*i])<<8) + addr->s6_addr[2*i+1];
+			words[i] = (((ev_uint16_t)addr->s6_addr[2 * i]) << 8) +
+					   addr->s6_addr[2 * i + 1];
 		}
 		if (words[0] == 0 && words[1] == 0 && words[2] == 0 && words[3] == 0 &&
-		    words[4] == 0 && ((words[5] == 0 && words[6] && words[7]) ||
-			(words[5] == 0xffff))) {
+			words[4] == 0 &&
+			((words[5] == 0 && words[6] && words[7]) || (words[5] == 0xffff))) {
 			/* This is an IPv4 address. */
 			if (words[5] == 0) {
 				evutil_snprintf(buf, sizeof(buf), "::%d.%d.%d.%d",
-				    addr->s6_addr[12], addr->s6_addr[13],
-				    addr->s6_addr[14], addr->s6_addr[15]);
+					addr->s6_addr[12], addr->s6_addr[13], addr->s6_addr[14],
+					addr->s6_addr[15]);
 			} else {
 				evutil_snprintf(buf, sizeof(buf), "::%x:%d.%d.%d.%d", words[5],
-				    addr->s6_addr[12], addr->s6_addr[13],
-				    addr->s6_addr[14], addr->s6_addr[15]);
+					addr->s6_addr[12], addr->s6_addr[13], addr->s6_addr[14],
+					addr->s6_addr[15]);
 			}
 			if (strlen(buf) > len)
 				return NULL;
@@ -1945,8 +1935,9 @@ evutil_inet_ntop(int af, const void *src, char *dst, size_t len)
 			if (words[i] == 0) {
 				curGapPos = i++;
 				curGapLen = 1;
-				while (i<8 && words[i] == 0) {
-					++i; ++curGapLen;
+				while (i < 8 && words[i] == 0) {
+					++i;
+					++curGapLen;
 				}
 				if (curGapLen > longestGapLen) {
 					longestGapPos = curGapPos;
@@ -1956,7 +1947,7 @@ evutil_inet_ntop(int af, const void *src, char *dst, size_t len)
 				++i;
 			}
 		}
-		if (longestGapLen<=1)
+		if (longestGapLen <= 1)
 			longestGapPos = -1;
 
 		cp = buf;
@@ -1969,8 +1960,8 @@ evutil_inet_ntop(int af, const void *src, char *dst, size_t len)
 					++i;
 				--i; /* to compensate for loop increment. */
 			} else {
-				evutil_snprintf(cp,
-								sizeof(buf)-(cp-buf), "%x", (unsigned)words[i]);
+				evutil_snprintf(
+					cp, sizeof(buf) - (cp - buf), "%x", (unsigned)words[i]);
 				cp += strlen(cp);
 				if (i != 7)
 					*cp++ = ':';
@@ -2030,49 +2021,50 @@ evutil_inet_pton(int af, const char *src, void *dst)
 	return inet_pton(af, src, dst);
 #else
 	if (af == AF_INET) {
-		unsigned a,b,c,d;
+		unsigned a, b, c, d;
 		char more;
 		struct in_addr *addr = dst;
-		if (sscanf(src, "%u.%u.%u.%u%c", &a,&b,&c,&d,&more) != 4)
+		if (sscanf(src, "%u.%u.%u.%u%c", &a, &b, &c, &d, &more) != 4)
 			return 0;
-		if (a > 255) return 0;
-		if (b > 255) return 0;
-		if (c > 255) return 0;
-		if (d > 255) return 0;
-		addr->s_addr = htonl((a<<24) | (b<<16) | (c<<8) | d);
+		if (a > 255)
+			return 0;
+		if (b > 255)
+			return 0;
+		if (c > 255)
+			return 0;
+		if (d > 255)
+			return 0;
+		addr->s_addr = htonl((a << 24) | (b << 16) | (c << 8) | d);
 		return 1;
 #ifdef AF_INET6
 	} else if (af == AF_INET6) {
 		struct in6_addr *out = dst;
 		ev_uint16_t words[8];
-		int gapPos = -1, i, setWords=0;
+		int gapPos = -1, i, setWords = 0;
 		const char *dot = strchr(src, '.');
 		const char *eow; /* end of words. */
 		if (dot == src)
 			return 0;
 		else if (!dot)
-			eow = src+strlen(src);
+			eow = src + strlen(src);
 		else {
-			unsigned byte1,byte2,byte3,byte4;
+			unsigned byte1, byte2, byte3, byte4;
 			char more;
-			for (eow = dot-1; eow >= src && EVUTIL_ISDIGIT_(*eow); --eow)
+			for (eow = dot - 1; eow >= src && EVUTIL_ISDIGIT_(*eow); --eow)
 				;
 			++eow;
 
 			/* We use "scanf" because some platform inet_aton()s are too lax
 			 * about IPv4 addresses of the form "1.2.3" */
-			if (sscanf(eow, "%u.%u.%u.%u%c",
-					   &byte1,&byte2,&byte3,&byte4,&more) != 4)
+			if (sscanf(eow, "%u.%u.%u.%u%c", &byte1, &byte2, &byte3, &byte4,
+					&more) != 4)
 				return 0;
 
-			if (byte1 > 255 ||
-			    byte2 > 255 ||
-			    byte3 > 255 ||
-			    byte4 > 255)
+			if (byte1 > 255 || byte2 > 255 || byte3 > 255 || byte4 > 255)
 				return 0;
 
-			words[6] = (byte1<<8) | byte2;
-			words[7] = (byte3<<8) | byte4;
+			words[6] = (byte1 << 8) | byte2;
+			words[7] = (byte3 << 8) | byte4;
 			setWords += 2;
 		}
 
@@ -2083,11 +2075,11 @@ evutil_inet_pton(int af, const char *src, void *dst)
 			if (EVUTIL_ISXDIGIT_(*src)) {
 				char *next;
 				long r = strtol(src, &next, 16);
-				if (next > 4+src)
+				if (next > 4 + src)
 					return 0;
 				if (next == src)
 					return 0;
-				if (r<0 || r>65536)
+				if (r < 0 || r > 65536)
 					return 0;
 
 				words[i++] = (ev_uint16_t)r;
@@ -2096,10 +2088,10 @@ evutil_inet_pton(int af, const char *src, void *dst)
 				if (*src != ':' && src != eow)
 					return 0;
 				++src;
-			} else if (*src == ':' && i > 0 && gapPos==-1) {
+			} else if (*src == ':' && i > 0 && gapPos == -1) {
 				gapPos = i;
 				++src;
-			} else if (*src == ':' && i == 0 && src[1] == ':' && gapPos==-1) {
+			} else if (*src == ':' && i == 0 && src[1] == ':' && gapPos == -1) {
 				gapPos = i;
 				src += 2;
 			} else {
@@ -2107,8 +2099,7 @@ evutil_inet_pton(int af, const char *src, void *dst)
 			}
 		}
 
-		if (setWords > 8 ||
-			(setWords == 8 && gapPos != -1) ||
+		if (setWords > 8 || (setWords == 8 && gapPos != -1) ||
 			(setWords < 8 && gapPos == -1))
 			return 0;
 
@@ -2118,13 +2109,13 @@ evutil_inet_pton(int af, const char *src, void *dst)
 			/* assert(nToMove >= 0); */
 			if (nToMove < 0)
 				return -1; /* should be impossible */
-			memmove(&words[gapPos+gapLen], &words[gapPos],
-					sizeof(ev_uint16_t)*nToMove);
-			memset(&words[gapPos], 0, sizeof(ev_uint16_t)*gapLen);
+			memmove(&words[gapPos + gapLen], &words[gapPos],
+				sizeof(ev_uint16_t) * nToMove);
+			memset(&words[gapPos], 0, sizeof(ev_uint16_t) * gapLen);
 		}
 		for (i = 0; i < 8; ++i) {
-			out->s6_addr[2*i  ] = words[i] >> 8;
-			out->s6_addr[2*i+1] = words[i] & 0xff;
+			out->s6_addr[2 * i] = words[i] >> 8;
+			out->s6_addr[2 * i + 1] = words[i] & 0xff;
 		}
 
 		return 1;
@@ -2136,7 +2127,8 @@ evutil_inet_pton(int af, const char *src, void *dst)
 }
 
 int
-evutil_parse_sockaddr_port(const char *ip_as_string, struct sockaddr *out, int *outlen)
+evutil_parse_sockaddr_port(
+	const char *ip_as_string, struct sockaddr *out, int *outlen)
 {
 	int port;
 	unsigned int if_index;
@@ -2157,31 +2149,31 @@ evutil_parse_sockaddr_port(const char *ip_as_string, struct sockaddr *out, int *
 		if (!(cp = strchr(ip_as_string, ']'))) {
 			return -1;
 		}
-		len = ( cp-(ip_as_string + 1) );
-		if (len > sizeof(buf)-1) {
+		len = (cp - (ip_as_string + 1));
+		if (len > sizeof(buf) - 1) {
 			return -1;
 		}
-		memcpy(buf, ip_as_string+1, len);
+		memcpy(buf, ip_as_string + 1, len);
 		buf[len] = '\0';
 		addr_part = buf;
 		if (cp[1] == ':')
-			port_part = cp+2;
+			port_part = cp + 2;
 		else
 			port_part = NULL;
 		is_ipv6 = 1;
-	} else if (cp && strchr(cp+1, ':')) {
+	} else if (cp && strchr(cp + 1, ':')) {
 		is_ipv6 = 1;
 		addr_part = ip_as_string;
 		port_part = NULL;
 	} else if (cp) {
 		is_ipv6 = 0;
-		if (cp - ip_as_string > (int)sizeof(buf)-1) {
+		if (cp - ip_as_string > (int)sizeof(buf) - 1) {
 			return -1;
 		}
-		memcpy(buf, ip_as_string, cp-ip_as_string);
-		buf[cp-ip_as_string] = '\0';
+		memcpy(buf, ip_as_string, cp - ip_as_string);
+		buf[cp - ip_as_string] = '\0';
 		addr_part = buf;
-		port_part = cp+1;
+		port_part = cp + 1;
 	} else {
 		addr_part = ip_as_string;
 		port_part = NULL;
@@ -2200,8 +2192,7 @@ evutil_parse_sockaddr_port(const char *ip_as_string, struct sockaddr *out, int *
 	if (!addr_part)
 		return -1; /* Should be impossible. */
 #ifdef AF_INET6
-	if (is_ipv6)
-	{
+	if (is_ipv6) {
 		struct sockaddr_in6 sin6;
 		memset(&sin6, 0, sizeof(sin6));
 #ifdef EVENT__HAVE_STRUCT_SOCKADDR_IN6_SIN6_LEN
@@ -2210,7 +2201,7 @@ evutil_parse_sockaddr_port(const char *ip_as_string, struct sockaddr *out, int *
 		sin6.sin6_family = AF_INET6;
 		sin6.sin6_port = htons(port);
 		if (1 != evutil_inet_pton_scope(
-			AF_INET6, addr_part, &sin6.sin6_addr, &if_index)) {
+					 AF_INET6, addr_part, &sin6.sin6_addr, &if_index)) {
 			return -1;
 		}
 		if ((int)sizeof(sin6) > *outlen)
@@ -2220,8 +2211,7 @@ evutil_parse_sockaddr_port(const char *ip_as_string, struct sockaddr *out, int *
 		memcpy(out, &sin6, sizeof(sin6));
 		*outlen = sizeof(sin6);
 		return 0;
-	}
-	else
+	} else
 #endif
 	{
 		struct sockaddr_in sin;
@@ -2243,22 +2233,23 @@ evutil_parse_sockaddr_port(const char *ip_as_string, struct sockaddr *out, int *
 }
 
 const char *
-evutil_format_sockaddr_port_(const struct sockaddr *sa, char *out, size_t outlen)
+evutil_format_sockaddr_port_(
+	const struct sockaddr *sa, char *out, size_t outlen)
 {
 	char b[128];
-	const char *res=NULL;
+	const char *res = NULL;
 	int port;
 	if (sa->sa_family == AF_INET) {
-		const struct sockaddr_in *sin = (const struct sockaddr_in*)sa;
-		res = evutil_inet_ntop(AF_INET, &sin->sin_addr,b,sizeof(b));
+		const struct sockaddr_in *sin = (const struct sockaddr_in *)sa;
+		res = evutil_inet_ntop(AF_INET, &sin->sin_addr, b, sizeof(b));
 		port = ntohs(sin->sin_port);
 		if (res) {
 			evutil_snprintf(out, outlen, "%s:%d", b, port);
 			return out;
 		}
 	} else if (sa->sa_family == AF_INET6) {
-		const struct sockaddr_in6 *sin6 = (const struct sockaddr_in6*)sa;
-		res = evutil_inet_ntop(AF_INET6, &sin6->sin6_addr,b,sizeof(b));
+		const struct sockaddr_in6 *sin6 = (const struct sockaddr_in6 *)sa;
+		res = evutil_inet_ntop(AF_INET6, &sin6->sin6_addr, b, sizeof(b));
 		port = ntohs(sin6->sin6_port);
 		if (res) {
 			evutil_snprintf(out, outlen, "[%s]:%d", b, port);
@@ -2266,14 +2257,13 @@ evutil_format_sockaddr_port_(const struct sockaddr *sa, char *out, size_t outlen
 		}
 	}
 
-	evutil_snprintf(out, outlen, "<addr with socktype %d>",
-	    (int)sa->sa_family);
+	evutil_snprintf(out, outlen, "<addr with socktype %d>", (int)sa->sa_family);
 	return out;
 }
 
 int
-evutil_sockaddr_cmp(const struct sockaddr *sa1, const struct sockaddr *sa2,
-    int include_port)
+evutil_sockaddr_cmp(
+	const struct sockaddr *sa1, const struct sockaddr *sa2, int include_port)
 {
 	int r;
 	if (0 != (r = (sa1->sa_family - sa2->sa_family)))
@@ -2288,7 +2278,7 @@ evutil_sockaddr_cmp(const struct sockaddr *sa1, const struct sockaddr *sa2,
 		else if (sin1->sin_addr.s_addr > sin2->sin_addr.s_addr)
 			return 1;
 		else if (include_port &&
-		    (r = ((int)sin1->sin_port - (int)sin2->sin_port)))
+				 (r = ((int)sin1->sin_port - (int)sin2->sin_port)))
 			return r;
 		else
 			return 0;
@@ -2301,7 +2291,7 @@ evutil_sockaddr_cmp(const struct sockaddr *sa1, const struct sockaddr *sa2,
 		if ((r = memcmp(sin1->sin6_addr.s6_addr, sin2->sin6_addr.s6_addr, 16)))
 			return r;
 		else if (include_port &&
-		    (r = ((int)sin1->sin6_port - (int)sin2->sin6_port)))
+				 (r = ((int)sin1->sin6_port - (int)sin2->sin6_port)))
 			return r;
 		else
 			return 0;
@@ -2315,60 +2305,545 @@ evutil_sockaddr_cmp(const struct sockaddr *sa1, const struct sockaddr *sa2,
  * fails on non-ASCII platforms, but so does every other place where we
  * take a char and write it onto the network.
  **/
-static const ev_uint32_t EVUTIL_ISALPHA_TABLE[8] =
-  { 0, 0, 0x7fffffe, 0x7fffffe, 0, 0, 0, 0 };
-static const ev_uint32_t EVUTIL_ISALNUM_TABLE[8] =
-  { 0, 0x3ff0000, 0x7fffffe, 0x7fffffe, 0, 0, 0, 0 };
-static const ev_uint32_t EVUTIL_ISSPACE_TABLE[8] = { 0x3e00, 0x1, 0, 0, 0, 0, 0, 0 };
-static const ev_uint32_t EVUTIL_ISXDIGIT_TABLE[8] =
-  { 0, 0x3ff0000, 0x7e, 0x7e, 0, 0, 0, 0 };
-static const ev_uint32_t EVUTIL_ISDIGIT_TABLE[8] = { 0, 0x3ff0000, 0, 0, 0, 0, 0, 0 };
-static const ev_uint32_t EVUTIL_ISPRINT_TABLE[8] =
-  { 0, 0xffffffff, 0xffffffff, 0x7fffffff, 0, 0, 0, 0x0 };
-static const ev_uint32_t EVUTIL_ISUPPER_TABLE[8] = { 0, 0, 0x7fffffe, 0, 0, 0, 0, 0 };
-static const ev_uint32_t EVUTIL_ISLOWER_TABLE[8] = { 0, 0, 0, 0x7fffffe, 0, 0, 0, 0 };
+static const ev_uint32_t EVUTIL_ISALPHA_TABLE[8] = {
+	0, 0, 0x7fffffe, 0x7fffffe, 0, 0, 0, 0};
+static const ev_uint32_t EVUTIL_ISALNUM_TABLE[8] = {
+	0, 0x3ff0000, 0x7fffffe, 0x7fffffe, 0, 0, 0, 0};
+static const ev_uint32_t EVUTIL_ISSPACE_TABLE[8] = {
+	0x3e00, 0x1, 0, 0, 0, 0, 0, 0};
+static const ev_uint32_t EVUTIL_ISXDIGIT_TABLE[8] = {
+	0, 0x3ff0000, 0x7e, 0x7e, 0, 0, 0, 0};
+static const ev_uint32_t EVUTIL_ISDIGIT_TABLE[8] = {
+	0, 0x3ff0000, 0, 0, 0, 0, 0, 0};
+static const ev_uint32_t EVUTIL_ISPRINT_TABLE[8] = {
+	0, 0xffffffff, 0xffffffff, 0x7fffffff, 0, 0, 0, 0x0};
+static const ev_uint32_t EVUTIL_ISUPPER_TABLE[8] = {
+	0, 0, 0x7fffffe, 0, 0, 0, 0, 0};
+static const ev_uint32_t EVUTIL_ISLOWER_TABLE[8] = {
+	0, 0, 0, 0x7fffffe, 0, 0, 0, 0};
 /* Upper-casing and lowercasing tables to map characters to upper/lowercase
  * equivalents. */
 static const unsigned char EVUTIL_TOUPPER_TABLE[256] = {
-  0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
-  16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,
-  32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,
-  48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,
-  64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,
-  80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,
-  96,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,
-  80,81,82,83,84,85,86,87,88,89,90,123,124,125,126,127,
-  128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,
-  144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,
-  160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,
-  176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,
-  192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,
-  208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,
-  224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,
-  240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255,
+	0,
+	1,
+	2,
+	3,
+	4,
+	5,
+	6,
+	7,
+	8,
+	9,
+	10,
+	11,
+	12,
+	13,
+	14,
+	15,
+	16,
+	17,
+	18,
+	19,
+	20,
+	21,
+	22,
+	23,
+	24,
+	25,
+	26,
+	27,
+	28,
+	29,
+	30,
+	31,
+	32,
+	33,
+	34,
+	35,
+	36,
+	37,
+	38,
+	39,
+	40,
+	41,
+	42,
+	43,
+	44,
+	45,
+	46,
+	47,
+	48,
+	49,
+	50,
+	51,
+	52,
+	53,
+	54,
+	55,
+	56,
+	57,
+	58,
+	59,
+	60,
+	61,
+	62,
+	63,
+	64,
+	65,
+	66,
+	67,
+	68,
+	69,
+	70,
+	71,
+	72,
+	73,
+	74,
+	75,
+	76,
+	77,
+	78,
+	79,
+	80,
+	81,
+	82,
+	83,
+	84,
+	85,
+	86,
+	87,
+	88,
+	89,
+	90,
+	91,
+	92,
+	93,
+	94,
+	95,
+	96,
+	65,
+	66,
+	67,
+	68,
+	69,
+	70,
+	71,
+	72,
+	73,
+	74,
+	75,
+	76,
+	77,
+	78,
+	79,
+	80,
+	81,
+	82,
+	83,
+	84,
+	85,
+	86,
+	87,
+	88,
+	89,
+	90,
+	123,
+	124,
+	125,
+	126,
+	127,
+	128,
+	129,
+	130,
+	131,
+	132,
+	133,
+	134,
+	135,
+	136,
+	137,
+	138,
+	139,
+	140,
+	141,
+	142,
+	143,
+	144,
+	145,
+	146,
+	147,
+	148,
+	149,
+	150,
+	151,
+	152,
+	153,
+	154,
+	155,
+	156,
+	157,
+	158,
+	159,
+	160,
+	161,
+	162,
+	163,
+	164,
+	165,
+	166,
+	167,
+	168,
+	169,
+	170,
+	171,
+	172,
+	173,
+	174,
+	175,
+	176,
+	177,
+	178,
+	179,
+	180,
+	181,
+	182,
+	183,
+	184,
+	185,
+	186,
+	187,
+	188,
+	189,
+	190,
+	191,
+	192,
+	193,
+	194,
+	195,
+	196,
+	197,
+	198,
+	199,
+	200,
+	201,
+	202,
+	203,
+	204,
+	205,
+	206,
+	207,
+	208,
+	209,
+	210,
+	211,
+	212,
+	213,
+	214,
+	215,
+	216,
+	217,
+	218,
+	219,
+	220,
+	221,
+	222,
+	223,
+	224,
+	225,
+	226,
+	227,
+	228,
+	229,
+	230,
+	231,
+	232,
+	233,
+	234,
+	235,
+	236,
+	237,
+	238,
+	239,
+	240,
+	241,
+	242,
+	243,
+	244,
+	245,
+	246,
+	247,
+	248,
+	249,
+	250,
+	251,
+	252,
+	253,
+	254,
+	255,
 };
 static const unsigned char EVUTIL_TOLOWER_TABLE[256] = {
-  0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,
-  16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,
-  32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,
-  48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,
-  64,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,
-  112,113,114,115,116,117,118,119,120,121,122,91,92,93,94,95,
-  96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,
-  112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,
-  128,129,130,131,132,133,134,135,136,137,138,139,140,141,142,143,
-  144,145,146,147,148,149,150,151,152,153,154,155,156,157,158,159,
-  160,161,162,163,164,165,166,167,168,169,170,171,172,173,174,175,
-  176,177,178,179,180,181,182,183,184,185,186,187,188,189,190,191,
-  192,193,194,195,196,197,198,199,200,201,202,203,204,205,206,207,
-  208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,
-  224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,
-  240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,255,
+	0,
+	1,
+	2,
+	3,
+	4,
+	5,
+	6,
+	7,
+	8,
+	9,
+	10,
+	11,
+	12,
+	13,
+	14,
+	15,
+	16,
+	17,
+	18,
+	19,
+	20,
+	21,
+	22,
+	23,
+	24,
+	25,
+	26,
+	27,
+	28,
+	29,
+	30,
+	31,
+	32,
+	33,
+	34,
+	35,
+	36,
+	37,
+	38,
+	39,
+	40,
+	41,
+	42,
+	43,
+	44,
+	45,
+	46,
+	47,
+	48,
+	49,
+	50,
+	51,
+	52,
+	53,
+	54,
+	55,
+	56,
+	57,
+	58,
+	59,
+	60,
+	61,
+	62,
+	63,
+	64,
+	97,
+	98,
+	99,
+	100,
+	101,
+	102,
+	103,
+	104,
+	105,
+	106,
+	107,
+	108,
+	109,
+	110,
+	111,
+	112,
+	113,
+	114,
+	115,
+	116,
+	117,
+	118,
+	119,
+	120,
+	121,
+	122,
+	91,
+	92,
+	93,
+	94,
+	95,
+	96,
+	97,
+	98,
+	99,
+	100,
+	101,
+	102,
+	103,
+	104,
+	105,
+	106,
+	107,
+	108,
+	109,
+	110,
+	111,
+	112,
+	113,
+	114,
+	115,
+	116,
+	117,
+	118,
+	119,
+	120,
+	121,
+	122,
+	123,
+	124,
+	125,
+	126,
+	127,
+	128,
+	129,
+	130,
+	131,
+	132,
+	133,
+	134,
+	135,
+	136,
+	137,
+	138,
+	139,
+	140,
+	141,
+	142,
+	143,
+	144,
+	145,
+	146,
+	147,
+	148,
+	149,
+	150,
+	151,
+	152,
+	153,
+	154,
+	155,
+	156,
+	157,
+	158,
+	159,
+	160,
+	161,
+	162,
+	163,
+	164,
+	165,
+	166,
+	167,
+	168,
+	169,
+	170,
+	171,
+	172,
+	173,
+	174,
+	175,
+	176,
+	177,
+	178,
+	179,
+	180,
+	181,
+	182,
+	183,
+	184,
+	185,
+	186,
+	187,
+	188,
+	189,
+	190,
+	191,
+	192,
+	193,
+	194,
+	195,
+	196,
+	197,
+	198,
+	199,
+	200,
+	201,
+	202,
+	203,
+	204,
+	205,
+	206,
+	207,
+	208,
+	209,
+	210,
+	211,
+	212,
+	213,
+	214,
+	215,
+	216,
+	217,
+	218,
+	219,
+	220,
+	221,
+	222,
+	223,
+	224,
+	225,
+	226,
+	227,
+	228,
+	229,
+	230,
+	231,
+	232,
+	233,
+	234,
+	235,
+	236,
+	237,
+	238,
+	239,
+	240,
+	241,
+	242,
+	243,
+	244,
+	245,
+	246,
+	247,
+	248,
+	249,
+	250,
+	251,
+	252,
+	253,
+	254,
+	255,
 };
 
-#define IMPL_CTYPE_FN(name)						\
-	int EVUTIL_##name##_(char c) {					\
-		ev_uint8_t u = c;					\
+#define IMPL_CTYPE_FN(name)                                                \
+	int EVUTIL_##name##_(char c)                                           \
+	{                                                                      \
+		ev_uint8_t u = c;                                                  \
 		return !!(EVUTIL_##name##_TABLE[(u >> 5) & 7] & (1U << (u & 31))); \
 	}
 IMPL_CTYPE_FN(ISALPHA)
@@ -2380,11 +2855,13 @@ IMPL_CTYPE_FN(ISPRINT)
 IMPL_CTYPE_FN(ISLOWER)
 IMPL_CTYPE_FN(ISUPPER)
 
-char EVUTIL_TOLOWER_(char c)
+char
+EVUTIL_TOLOWER_(char c)
 {
 	return ((char)EVUTIL_TOLOWER_TABLE[(ev_uint8_t)c]);
 }
-char EVUTIL_TOUPPER_(char c)
+char
+EVUTIL_TOUPPER_(char c)
 {
 	return ((char)EVUTIL_TOUPPER_TABLE[(ev_uint8_t)c]);
 }
@@ -2403,7 +2880,8 @@ evutil_ascii_strcasecmp(const char *s1, const char *s2)
 			return 0;
 	}
 }
-int evutil_ascii_strncasecmp(const char *s1, const char *s2, size_t n)
+int
+evutil_ascii_strncasecmp(const char *s1, const char *s2, size_t n)
 {
 	char c1, c2;
 	while (n--) {
@@ -2476,9 +2954,9 @@ evutil_weakrand_seed_(struct evutil_weakrand_state *state, ev_uint32_t seed)
 		evutil_gettimeofday(&tv, NULL);
 		seed = (ev_uint32_t)tv.tv_sec + (ev_uint32_t)tv.tv_usec;
 #ifdef _WIN32
-		seed += (ev_uint32_t) _getpid();
+		seed += (ev_uint32_t)_getpid();
 #else
-		seed += (ev_uint32_t) getpid();
+		seed += (ev_uint32_t)getpid();
 #endif
 	}
 	state->seed = seed;
@@ -2520,7 +2998,7 @@ evutil_weakrand_range_(struct evutil_weakrand_state *state, ev_int32_t top)
  * Volatile pointer to memset: we use this to keep the compiler from
  * eliminating our call to memset.
  */
-void * (*volatile evutil_memset_volatile_)(void *, int, size_t) = memset;
+void *(*volatile evutil_memset_volatile_)(void *, int, size_t) = memset;
 
 void
 evutil_memclear_(void *mem, size_t len)
@@ -2531,8 +3009,7 @@ evutil_memclear_(void *mem, size_t len)
 int
 evutil_sockaddr_is_loopback_(const struct sockaddr *addr)
 {
-	static const char LOOPBACK_S6[16] =
-	    "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1";
+	static const char LOOPBACK_S6[16] = "\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\1";
 	if (addr->sa_family == AF_INET) {
 		struct sockaddr_in *sin = (struct sockaddr_in *)addr;
 		return (ntohl(sin->sin_addr.s_addr) & 0xff000000) == 0x7f000000;
@@ -2546,24 +3023,45 @@ evutil_sockaddr_is_loopback_(const struct sockaddr *addr)
 int
 evutil_hex_char_to_int_(char c)
 {
-	switch(c)
-	{
-		case '0': return 0;
-		case '1': return 1;
-		case '2': return 2;
-		case '3': return 3;
-		case '4': return 4;
-		case '5': return 5;
-		case '6': return 6;
-		case '7': return 7;
-		case '8': return 8;
-		case '9': return 9;
-		case 'A': case 'a': return 10;
-		case 'B': case 'b': return 11;
-		case 'C': case 'c': return 12;
-		case 'D': case 'd': return 13;
-		case 'E': case 'e': return 14;
-		case 'F': case 'f': return 15;
+	switch (c) {
+	case '0':
+		return 0;
+	case '1':
+		return 1;
+	case '2':
+		return 2;
+	case '3':
+		return 3;
+	case '4':
+		return 4;
+	case '5':
+		return 5;
+	case '6':
+		return 6;
+	case '7':
+		return 7;
+	case '8':
+		return 8;
+	case '9':
+		return 9;
+	case 'A':
+	case 'a':
+		return 10;
+	case 'B':
+	case 'b':
+		return 11;
+	case 'C':
+	case 'c':
+		return 12;
+	case 'D':
+	case 'd':
+		return 13;
+	case 'E':
+	case 'e':
+		return 14;
+	case 'F':
+	case 'f':
+		return 15;
 	}
 	return -1;
 }
@@ -2572,54 +3070,66 @@ evutil_hex_char_to_int_(char c)
 HMODULE
 evutil_load_windows_system_library_(const TCHAR *library_name)
 {
-  TCHAR path[MAX_PATH];
-  unsigned n;
-  n = GetSystemDirectory(path, MAX_PATH);
-  if (n == 0 || n + _tcslen(library_name) + 2 >= MAX_PATH)
-    return 0;
-  _tcscat(path, TEXT("\\"));
-  _tcscat(path, library_name);
-  return LoadLibrary(path);
+	TCHAR path[MAX_PATH];
+	unsigned n;
+	n = GetSystemDirectory(path, MAX_PATH);
+	if (n == 0 || n + _tcslen(library_name) + 2 >= MAX_PATH)
+		return 0;
+	_tcscat(path, TEXT("\\"));
+	_tcscat(path, library_name);
+	return LoadLibrary(path);
 }
 #endif
 
-/* Internal wrapper around 'socket' to provide Linux-style support for
- * syscall-saving methods where available.
- *
- * In addition to regular socket behavior, you can use a bitwise or to set the
- * flags EVUTIL_SOCK_NONBLOCK and EVUTIL_SOCK_CLOEXEC in the 'type' argument,
- * to make the socket nonblocking or close-on-exec with as few syscalls as
- * possible.
- */
+/*
+  对 'socket' 的内部封装，提供在可用的情况下支持 Linux 风格的系统调用节省方法。
+
+  除了常规的 socket 行为外，你可以使用按位或操作来设置 'type' 参数中的标志
+  EVUTIL_SOCK_NONBLOCK 和 EVUTIL_SOCK_CLOEXEC，
+  以使套接字具有非阻塞性或在执行时关闭（close-on-exec），并尽可能减少系统调用。
+*/
 evutil_socket_t
 evutil_socket_(int domain, int type, int protocol)
 {
 	evutil_socket_t r;
+
+// 如果系统支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC 标志
 #if defined(SOCK_NONBLOCK) && defined(SOCK_CLOEXEC)
-	r = socket(domain, type, protocol);
-	if (r >= 0)
+	r = socket(domain, type, protocol); // 创建一个 socket
+	if (r >= 0)							// 如果创建成功，直接返回 socket 描述符
 		return r;
-	else if ((type & (SOCK_NONBLOCK|SOCK_CLOEXEC)) == 0)
-		return -1;
+	else if ((type & (SOCK_NONBLOCK | SOCK_CLOEXEC)) ==
+			 0)	   // 如果没有设置非阻塞或执行时关闭标志
+		return -1; // 失败，返回 -1
 #endif
-#define SOCKET_TYPE_MASK (~(EVUTIL_SOCK_NONBLOCK|EVUTIL_SOCK_CLOEXEC))
-	r = socket(domain, type & SOCKET_TYPE_MASK, protocol);
-	if (r < 0)
+
+// 如果系统不支持 SOCK_NONBLOCK 和 SOCK_CLOEXEC 标志
+#define SOCKET_TYPE_MASK (~(EVUTIL_SOCK_NONBLOCK | EVUTIL_SOCK_CLOEXEC))
+	r = socket(domain, type & SOCKET_TYPE_MASK,
+		protocol); // 创建 socket，但去除 EVUTIL_SOCK_NONBLOCK 和
+				   // EVUTIL_SOCK_CLOEXEC 标志
+	if (r < 0)	   // 如果创建失败，返回 -1
 		return -1;
+
+	// 如果 type 中包含 EVUTIL_SOCK_NONBLOCK 标志，设置 socket 为非阻塞
 	if (type & EVUTIL_SOCK_NONBLOCK) {
 		if (evutil_fast_socket_nonblocking(r) < 0) {
-			evutil_closesocket(r);
+			evutil_closesocket(r); // 设置失败时关闭 socket
 			return -1;
 		}
 	}
+
+	// 如果 type 中包含 EVUTIL_SOCK_CLOEXEC 标志，设置 socket 在 exec 时关闭
 	if (type & EVUTIL_SOCK_CLOEXEC) {
 		if (evutil_fast_socket_closeonexec(r) < 0) {
-			evutil_closesocket(r);
+			evutil_closesocket(r); // 设置失败时关闭 socket
 			return -1;
 		}
 	}
-	return r;
+
+	return r; // 返回成功创建的 socket 描述符
 }
+
 
 /* Internal wrapper around 'accept' or 'accept4' to provide Linux-style
  * support for syscall-saving methods where available.
@@ -2631,10 +3141,11 @@ evutil_socket_(int domain, int type, int protocol)
  */
 evutil_socket_t
 evutil_accept4_(evutil_socket_t sockfd, struct sockaddr *addr,
-    ev_socklen_t *addrlen, int flags)
+	ev_socklen_t *addrlen, int flags)
 {
 	evutil_socket_t result;
-#if defined(EVENT__HAVE_ACCEPT4) && defined(SOCK_CLOEXEC) && defined(SOCK_NONBLOCK)
+#if defined(EVENT__HAVE_ACCEPT4) && defined(SOCK_CLOEXEC) && \
+	defined(SOCK_NONBLOCK)
 	result = accept4(sockfd, addr, addrlen, flags);
 	if (result >= 0 || (errno != EINVAL && errno != ENOSYS)) {
 		/* A nonnegative result means that we succeeded, so return.
@@ -2647,21 +3158,22 @@ evutil_accept4_(evutil_socket_t sockfd, struct sockaddr *addr,
 #endif
 	result = accept(sockfd, addr, addrlen);
 	if (result < 0)
-		return result;
+		return result;  // 如果 accept 返回负值，表示失败，直接返回错误码
 
 	if (flags & EVUTIL_SOCK_CLOEXEC) {
 		if (evutil_fast_socket_closeonexec(result) < 0) {
-			evutil_closesocket(result);
+			evutil_closesocket(result);  // 如果设置了 CLOEXEC，但设置失败，则关闭套接字
 			return -1;
 		}
 	}
+
 	if (flags & EVUTIL_SOCK_NONBLOCK) {
 		if (evutil_fast_socket_nonblocking(result) < 0) {
-			evutil_closesocket(result);
+			evutil_closesocket(result);  // 如果设置了非阻塞模式失败，则关闭套接字
 			return -1;
 		}
 	}
-	return result;
+	return result;  // 返回新创建的连接套接字
 }
 
 /* Internal function: Set fd[0] and fd[1] to a pair of fds such that writes on
@@ -2681,15 +3193,15 @@ evutil_make_internal_pipe_(evutil_socket_t fd[2])
 	*/
 
 #if defined(EVENT__HAVE_PIPE2)
-	if (pipe2(fd, O_NONBLOCK|O_CLOEXEC) == 0)
+	if (pipe2(fd, O_NONBLOCK | O_CLOEXEC) == 0)
 		return 0;
 #endif
 #if defined(EVENT__HAVE_PIPE)
 	if (pipe(fd) == 0) {
 		if (evutil_fast_socket_nonblocking(fd[0]) < 0 ||
-		    evutil_fast_socket_nonblocking(fd[1]) < 0 ||
-		    evutil_fast_socket_closeonexec(fd[0]) < 0 ||
-		    evutil_fast_socket_closeonexec(fd[1]) < 0) {
+			evutil_fast_socket_nonblocking(fd[1]) < 0 ||
+			evutil_fast_socket_closeonexec(fd[0]) < 0 ||
+			evutil_fast_socket_closeonexec(fd[1]) < 0) {
 			close(fd[0]);
 			close(fd[1]);
 			fd[0] = fd[1] = -1;
@@ -2708,9 +3220,9 @@ evutil_make_internal_pipe_(evutil_socket_t fd[2])
 #endif
 	if (evutil_socketpair(LOCAL_SOCKETPAIR_AF, SOCK_STREAM, 0, fd) == 0) {
 		if (evutil_fast_socket_nonblocking(fd[0]) < 0 ||
-		    evutil_fast_socket_nonblocking(fd[1]) < 0 ||
-		    evutil_fast_socket_closeonexec(fd[0]) < 0 ||
-		    evutil_fast_socket_closeonexec(fd[1]) < 0) {
+			evutil_fast_socket_nonblocking(fd[1]) < 0 ||
+			evutil_fast_socket_closeonexec(fd[0]) < 0 ||
+			evutil_fast_socket_closeonexec(fd[1]) < 0) {
 			evutil_closesocket(fd[0]);
 			evutil_closesocket(fd[1]);
 			fd[0] = fd[1] = -1;

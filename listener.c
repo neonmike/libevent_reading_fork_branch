@@ -65,29 +65,30 @@
 #endif
 
 struct evconnlistener_ops {
-	int (*enable)(struct evconnlistener *);
-	int (*disable)(struct evconnlistener *);
-	void (*destroy)(struct evconnlistener *);
-	void (*shutdown)(struct evconnlistener *);
-	evutil_socket_t (*getfd)(struct evconnlistener *);
-	struct event_base *(*getbase)(struct evconnlistener *);
+	int (*enable)(struct evconnlistener *);			   // 启用监听器
+	int (*disable)(struct evconnlistener *);		   // 禁用监听器
+	void (*destroy)(struct evconnlistener *);		   // 销毁监听器
+	void (*shutdown)(struct evconnlistener *);		   // 关闭监听器
+	evutil_socket_t (*getfd)(struct evconnlistener *); // 获取监听器的文件描述符
+	struct event_base *(*getbase)(struct evconnlistener *); // 获取事件基础
 };
-
+// 表示一个连接监听器
 struct evconnlistener {
-	const struct evconnlistener_ops *ops;
-	void *lock;
-	evconnlistener_cb cb;
-	evconnlistener_errorcb errorcb;
-	void *user_data;
-	unsigned flags;
-	short refcnt;
-	int accept4_flags;
-	unsigned enabled : 1;
+	const struct evconnlistener_ops *ops; // 操作函数指针
+	void *lock;							  // 锁（用于线程安全）
+	evconnlistener_cb cb;				  // 连接建立时的回调函数
+	evconnlistener_errorcb errorcb;		  // 错误回调函数
+	void *user_data;					  // 用户数据（可以传递给回调函数）
+	unsigned flags;						  // 状态标志
+	short refcnt;						  // 引用计数
+	int accept4_flags;					  // accept4() 系统调用的标志
+	unsigned enabled
+		: 1; // 监听器是否启用 	C 语言中的位域 位域仅占用 1 个二进制位;
 };
 
 struct evconnlistener_event {
-	struct evconnlistener base;
-	struct event listener;
+	struct evconnlistener base; // 基本的 evconnlistener 结构
+	struct event listener;		// 用于事件驱动的 listener 事件 
 };
 
 #ifdef _WIN32
@@ -102,14 +103,13 @@ struct evconnlistener_iocp {
 	struct accepting_socket **accepting;
 };
 #endif
-
+// 用于给监听器上锁
 #define LOCK(listener) EVLOCK_LOCK((listener)->lock, 0)
 #define UNLOCK(listener) EVLOCK_UNLOCK((listener)->lock, 0)
 
-struct evconnlistener *
-evconnlistener_new_async(struct event_base *base,
-    evconnlistener_cb cb, void *ptr, unsigned flags, int backlog,
-    evutil_socket_t fd); /* XXXX export this? */
+struct evconnlistener *evconnlistener_new_async(struct event_base *base,
+	evconnlistener_cb cb, void *ptr, unsigned flags, int backlog,
+	evutil_socket_t fd); /* XXXX export this? */
 
 static int event_listener_enable(struct evconnlistener *);
 static int event_listener_disable(struct evconnlistener *);
@@ -143,30 +143,24 @@ listener_decref_and_unlock(struct evconnlistener *listener)
 }
 
 static const struct evconnlistener_ops evconnlistener_event_ops = {
-	event_listener_enable,
-	event_listener_disable,
-	event_listener_destroy,
+	event_listener_enable, event_listener_disable, event_listener_destroy,
 	NULL, /* shutdown */
-	event_listener_getfd,
-	event_listener_getbase
-};
+	event_listener_getfd, event_listener_getbase};
 
 static void listener_read_cb(evutil_socket_t, short, void *);
 
 struct evconnlistener *
-evconnlistener_new(struct event_base *base,
-    evconnlistener_cb cb, void *ptr, unsigned flags, int backlog,
-    evutil_socket_t fd)
+evconnlistener_new(struct event_base *base, evconnlistener_cb cb, void *ptr,
+	unsigned flags, int backlog, evutil_socket_t fd)
 {
-	struct evconnlistener_event *lev;
+	struct evconnlistener_event *lev; // 连接监听事件
 
 #ifdef _WIN32
 	if (base && event_base_get_iocp_(base)) {
 		const struct win32_extension_fns *ext =
 			event_get_win32_extension_fns_();
 		if (ext->AcceptEx && ext->GetAcceptExSockaddrs)
-			return evconnlistener_new_async(base, cb, ptr, flags,
-				backlog, fd);
+			return evconnlistener_new_async(base, cb, ptr, flags, backlog, fd);
 	}
 #endif
 
@@ -174,7 +168,7 @@ evconnlistener_new(struct event_base *base,
 		if (listen(fd, backlog) < 0)
 			return NULL;
 	} else if (backlog < 0) {
-		if (listen(fd, 128) < 0)
+		if (listen(fd, 128) < 0)// 默认值
 			return NULL;
 	}
 
@@ -197,20 +191,20 @@ evconnlistener_new(struct event_base *base,
 	if (flags & LEV_OPT_THREADSAFE) {
 		EVTHREAD_ALLOC_LOCK(lev->base.lock, EVTHREAD_LOCKTYPE_RECURSIVE);
 	}
-
-	event_assign(&lev->listener, base, fd, EV_READ|EV_PERSIST,
-	    listener_read_cb, lev);
+	// 有数据可以可以读取时候的回调处理方式
+	event_assign(
+		&lev->listener, base, fd, EV_READ | EV_PERSIST, listener_read_cb, lev);
 
 	if (!(flags & LEV_OPT_DISABLED))
-	    evconnlistener_enable(&lev->base);
+		evconnlistener_enable(&lev->base);
 
 	return &lev->base;
 }
 
 struct evconnlistener *
 evconnlistener_new_bind(struct event_base *base, evconnlistener_cb cb,
-    void *ptr, unsigned flags, int backlog, const struct sockaddr *sa,
-    int socklen)
+	void *ptr, unsigned flags, int backlog, const struct sockaddr *sa,
+	int socklen)
 {
 	struct evconnlistener *listener;
 	evutil_socket_t fd;
@@ -223,36 +217,40 @@ evconnlistener_new_bind(struct event_base *base, evconnlistener_cb cb,
 
 	if (flags & LEV_OPT_CLOSE_ON_EXEC)
 		socktype |= EVUTIL_SOCK_CLOEXEC;
-
+	// 建立socket fd申请
 	fd = evutil_socket_(family, socktype, 0);
 	if (fd == -1)
 		return NULL;
-
-	if (setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, (void*)&on, sizeof(on))<0)
+	// 启用或禁用 TCP keep-alive 功能
+	// 启用或禁用 TCP 保持活动（keep-alive）机制。开启 SO_KEEPALIVE
+	// 后，如果套接字长时间没有数据传输， 它将通过发送 TCP keep-alive 探测包
+	// 来检查连接是否仍然有效。这个选项通常用于保持空闲连接的活跃状态，以检测连接是否丢失。
+	// ，TCP keep-alive 功能在大多数操作系统中默认是 关闭 的。
+	if (setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, (void *)&on, sizeof(on)) < 0) // 会被accepts继承
 		goto err;
-
-	if (flags & LEV_OPT_REUSEABLE) {
+	// 判断是否设置重新启动快速使用
+	if (flags & LEV_OPT_REUSEABLE) {// 地址重用 程序退出后立即重启仍可绑定同一端口。
 		if (evutil_make_listen_socket_reuseable(fd) < 0)
 			goto err;
 	}
 
-	if (flags & LEV_OPT_REUSEABLE_PORT) {
+	if (flags & LEV_OPT_REUSEABLE_PORT) { // 端口重用 允许 多个进程或线程 绑定同一个端口。
 		if (evutil_make_listen_socket_reuseable_port(fd) < 0)
 			goto err;
 	}
 
-	if (flags & LEV_OPT_DEFERRED_ACCEPT) {
+	if (flags & LEV_OPT_DEFERRED_ACCEPT) { // 内核只有在客户端发送数据时才将连接返回给应用。
 		if (evutil_make_tcp_listen_socket_deferred(fd) < 0)
 			goto err;
 	}
 
-	if (flags & LEV_OPT_BIND_IPV6ONLY) {
+	if (flags & LEV_OPT_BIND_IPV6ONLY) { // 
 		if (evutil_make_listen_socket_ipv6only(fd) < 0)
 			goto err;
 	}
-
+	// 检查是否提供了地址结构 sa，如果提供了，则将该地址绑定到指定的套接字 fd。
 	if (sa) {
-		if (bind(fd, sa, socklen)<0)
+		if (bind(fd, sa, socklen) < 0) // socket 与具体的sa地址所绑定
 			goto err;
 	}
 
@@ -281,7 +279,7 @@ static void
 event_listener_destroy(struct evconnlistener *lev)
 {
 	struct evconnlistener_event *lev_e =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
 
 	event_del(&lev_e->listener);
 	if (lev->flags & LEV_OPT_CLOSE_ON_FREE)
@@ -318,7 +316,7 @@ static int
 event_listener_enable(struct evconnlistener *lev)
 {
 	struct evconnlistener_event *lev_e =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
 	return event_add(&lev_e->listener, NULL);
 }
 
@@ -326,7 +324,7 @@ static int
 event_listener_disable(struct evconnlistener *lev)
 {
 	struct evconnlistener_event *lev_e =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
 	return event_del(&lev_e->listener);
 }
 
@@ -344,7 +342,7 @@ static evutil_socket_t
 event_listener_getfd(struct evconnlistener *lev)
 {
 	struct evconnlistener_event *lev_e =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
 	return event_get_fd(&lev_e->listener);
 }
 
@@ -362,13 +360,13 @@ static struct event_base *
 event_listener_getbase(struct evconnlistener *lev)
 {
 	struct evconnlistener_event *lev_e =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_event, base);
 	return event_get_base(&lev_e->listener);
 }
 
 void
-evconnlistener_set_cb(struct evconnlistener *lev,
-    evconnlistener_cb cb, void *arg)
+evconnlistener_set_cb(
+	struct evconnlistener *lev, evconnlistener_cb cb, void *arg)
 {
 	int enable = 0;
 	LOCK(lev);
@@ -380,10 +378,10 @@ evconnlistener_set_cb(struct evconnlistener *lev,
 		evconnlistener_enable(lev);
 	UNLOCK(lev);
 }
-
+// 新的客户端连接 的回调。
 void
-evconnlistener_set_error_cb(struct evconnlistener *lev,
-    evconnlistener_errorcb errorcb)
+evconnlistener_set_error_cb(
+	struct evconnlistener *lev, evconnlistener_errorcb errorcb)
 {
 	LOCK(lev);
 	lev->errorcb = errorcb;
@@ -393,67 +391,86 @@ evconnlistener_set_error_cb(struct evconnlistener *lev,
 static void
 listener_read_cb(evutil_socket_t fd, short what, void *p)
 {
-	struct evconnlistener *lev = p;
+	struct evconnlistener *lev = p; // 获取监听器对象
 	int err;
-	evconnlistener_cb cb;
-	evconnlistener_errorcb errorcb;
-	void *user_data;
-	LOCK(lev);
+	evconnlistener_cb cb;			// 定义监听器的回调函数
+	evconnlistener_errorcb errorcb; // 定义监听器的错误回调函数
+	void *user_data;				// 用户数据
+	LOCK(lev);						// 获取监听器锁
+
+	// 处理客户端连接的循环
 	while (1) {
 		struct sockaddr_storage ss;
 		ev_socklen_t socklen = sizeof(ss);
-		evutil_socket_t new_fd = evutil_accept4_(fd, (struct sockaddr*)&ss, &socklen, lev->accept4_flags);
+		// 接受新的连接请求
+		evutil_socket_t new_fd = evutil_accept4_(
+			fd, (struct sockaddr *)&ss, &socklen, lev->accept4_flags);
+
 		if (new_fd < 0)
-			break;
+			break; // 如果接受连接失败，退出循环
+
 		if (socklen == 0) {
-			/* This can happen with some older linux kernels in
-			 * response to nmap. */
-			evutil_closesocket(new_fd);
+			// 一些旧版 Linux 内核在使用 nmap 扫描时可能会出现 socklen 为 0
+			// 的情况
+			evutil_closesocket(new_fd); // 关闭无效的连接
 			continue;
 		}
 
 		if (lev->cb == NULL) {
+			// 如果没有设置连接回调函数，则关闭连接并返回
 			evutil_closesocket(new_fd);
 			UNLOCK(lev);
 			return;
 		}
-		++lev->refcnt;
-		cb = lev->cb;
-		user_data = lev->user_data;
-		UNLOCK(lev);
-		cb(lev, new_fd, (struct sockaddr*)&ss, (int)socklen,
-		    user_data);
+
+		++lev->refcnt; // 增加引用计数，确保 listener 在连接完成之前不会被销毁
+		cb = lev->cb;  // 获取用户提供的连接回调函数
+		user_data = lev->user_data; // 获取用户数据
+		UNLOCK(lev);				// 释放监听器锁
+
+		// 用户提供的回调函数 (lev->cb) 将该连接交给应用程序来处理。
+		cb(lev, new_fd, (struct sockaddr *)&ss, (int)socklen, user_data);
+
+		// 再次获取锁并检查引用计数
 		LOCK(lev);
 		if (lev->refcnt == 1) {
 			int freed = listener_decref_and_unlock(lev);
-			EVUTIL_ASSERT(freed);
+			EVUTIL_ASSERT(freed); // 确保引用计数已经释放
 			return;
 		}
-		--lev->refcnt;
+		--lev->refcnt; // 减少引用计数
+
+		// 如果监听器已经被禁用，则退出
 		if (!lev->enabled) {
-			/* the callback could have disabled the listener */
 			UNLOCK(lev);
 			return;
 		}
 	}
+
+	// 检查接受连接时发生的错误
 	err = evutil_socket_geterror(fd);
 	if (EVUTIL_ERR_ACCEPT_RETRIABLE(err)) {
+		// 如果是可重试的错误，退出处理
 		UNLOCK(lev);
 		return;
 	}
+
+	// 如果有错误回调函数，调用它
 	if (lev->errorcb != NULL) {
 		++lev->refcnt;
 		errorcb = lev->errorcb;
 		user_data = lev->user_data;
 		UNLOCK(lev);
-		errorcb(lev, user_data);
+		errorcb(lev, user_data); // 调用错误回调
 		LOCK(lev);
 		listener_decref_and_unlock(lev);
 	} else {
+		// 如果没有错误回调函数，则输出错误信息
 		event_sock_warn(fd, "Error from accept() call");
 		UNLOCK(lev);
 	}
 }
+
 
 #ifdef _WIN32
 struct accepting_socket {
@@ -465,13 +482,14 @@ struct accepting_socket {
 	struct evconnlistener_iocp *lev;
 	ev_uint8_t buflen;
 	ev_uint8_t family;
-	unsigned free_on_cb:1;
+	unsigned free_on_cb : 1;
 	char addrbuf[1];
 };
 
-static void accepted_socket_cb(struct event_overlapped *o, ev_uintptr_t key,
-    ev_ssize_t n, int ok);
-static void accepted_socket_invoke_user_cb(struct event_callback *cb, void *arg);
+static void accepted_socket_cb(
+	struct event_overlapped *o, ev_uintptr_t key, ev_ssize_t n, int ok);
+static void accepted_socket_invoke_user_cb(
+	struct event_callback *cb, void *arg);
 
 static void
 iocp_listener_event_add(struct evconnlistener_iocp *lev)
@@ -506,9 +524,9 @@ new_accepting_socket(struct evconnlistener_iocp *lev, int family)
 		addrlen = sizeof(struct sockaddr_in6);
 	else
 		return NULL;
-	buflen = (addrlen+16)*2;
+	buflen = (addrlen + 16) * 2;
 
-	res = mm_calloc(1,sizeof(struct accepting_socket)-1+buflen);
+	res = mm_calloc(1, sizeof(struct accepting_socket) - 1 + buflen);
 	if (!res)
 		return NULL;
 
@@ -519,8 +537,8 @@ new_accepting_socket(struct evconnlistener_iocp *lev, int family)
 	res->family = family;
 
 	event_deferred_cb_init_(&res->deferred,
-	    event_base_get_npriorities(lev->event_base) / 2,
-	    accepted_socket_invoke_user_cb, res);
+		event_base_get_npriorities(lev->event_base) / 2,
+		accepted_socket_invoke_user_cb, res);
 
 	InitializeCriticalSectionAndSpinCount(&res->lock, 1000);
 
@@ -558,8 +576,8 @@ start_accepting(struct accepting_socket *as)
 
 	/* XXXX It turns out we need to do this again later.  Does this call
 	 * have any effect? */
-	setsockopt(s, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT,
-	    (char *)&as->lev->fd, sizeof(&as->lev->fd));
+	setsockopt(s, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT, (char *)&as->lev->fd,
+		sizeof(&as->lev->fd));
 
 	if (!(as->lev->base.flags & LEV_OPT_LEAVE_SOCKETS_BLOCKING))
 		evutil_make_socket_nonblocking(s);
@@ -571,9 +589,8 @@ start_accepting(struct accepting_socket *as)
 
 	as->s = s;
 
-	if (ext->AcceptEx(as->lev->fd, s, as->addrbuf, 0,
-		as->buflen/2, as->buflen/2, &pending, &as->overlapped.overlapped))
-	{
+	if (ext->AcceptEx(as->lev->fd, s, as->addrbuf, 0, as->buflen / 2,
+			as->buflen / 2, &pending, &as->overlapped.overlapped)) {
 		/* Immediate success! */
 		accepted_socket_cb(&as->overlapped, 1, 0, 1);
 	} else {
@@ -587,9 +604,7 @@ start_accepting(struct accepting_socket *as)
 
 report_err:
 	as->error = error;
-	event_deferred_cb_schedule_(
-		as->lev->event_base,
-		&as->deferred);
+	event_deferred_cb_schedule_(as->lev->event_base, &as->deferred);
 	return 0;
 }
 
@@ -607,14 +622,14 @@ accepted_socket_invoke_user_cb(struct event_callback *dcb, void *arg)
 {
 	struct accepting_socket *as = arg;
 
-	struct sockaddr *sa_local=NULL, *sa_remote=NULL;
-	int socklen_local=0, socklen_remote=0;
+	struct sockaddr *sa_local = NULL, *sa_remote = NULL;
+	int socklen_local = 0, socklen_remote = 0;
 	const struct win32_extension_fns *ext = event_get_win32_extension_fns_();
 	struct evconnlistener *lev = &as->lev->base;
-	evutil_socket_t sock=-1;
+	evutil_socket_t sock = -1;
 	void *data;
-	evconnlistener_cb cb=NULL;
-	evconnlistener_errorcb errorcb=NULL;
+	evconnlistener_cb cb = NULL;
+	evconnlistener_errorcb errorcb = NULL;
 	int error;
 
 	EVUTIL_ASSERT(ext->GetAcceptExSockaddrs);
@@ -634,9 +649,8 @@ accepted_socket_invoke_user_cb(struct event_callback *dcb, void *arg)
 		as->error = 0;
 		errorcb = lev->errorcb;
 	} else {
-		ext->GetAcceptExSockaddrs(
-			as->addrbuf, 0, as->buflen/2, as->buflen/2,
-			&sa_local, &socklen_local, &sa_remote,
+		ext->GetAcceptExSockaddrs(as->addrbuf, 0, as->buflen / 2,
+			as->buflen / 2, &sa_local, &socklen_local, &sa_remote,
 			&socklen_remote);
 		sock = as->s;
 		cb = lev->cb;
@@ -646,7 +660,7 @@ accepted_socket_invoke_user_cb(struct event_callback *dcb, void *arg)
 		 * shutdown work correctly on the accepted socket. */
 		/* XXXX handle error? */
 		setsockopt(sock, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT,
-		    (char *)&as->lev->fd, sizeof(&as->lev->fd));
+			(char *)&as->lev->fd, sizeof(&as->lev->fd));
 	}
 	data = lev->user_data;
 
@@ -670,18 +684,17 @@ accepted_socket_invoke_user_cb(struct event_callback *dcb, void *arg)
 }
 
 static void
-accepted_socket_cb(struct event_overlapped *o, ev_uintptr_t key, ev_ssize_t n, int ok)
+accepted_socket_cb(
+	struct event_overlapped *o, ev_uintptr_t key, ev_ssize_t n, int ok)
 {
 	struct accepting_socket *as =
-	    EVUTIL_UPCAST(o, struct accepting_socket, overlapped);
+		EVUTIL_UPCAST(o, struct accepting_socket, overlapped);
 
 	LOCK(&as->lev->base);
 	EnterCriticalSection(&as->lock);
 	if (ok) {
 		/* XXXX Don't do this if some EV_MT flag is set. */
-		event_deferred_cb_schedule_(
-			as->lev->event_base,
-			&as->deferred);
+		event_deferred_cb_schedule_(as->lev->event_base, &as->deferred);
 		LeaveCriticalSection(&as->lock);
 	} else if (as->free_on_cb) {
 		struct evconnlistener *lev = &as->lev->base;
@@ -694,19 +707,17 @@ accepted_socket_cb(struct event_overlapped *o, ev_uintptr_t key, ev_ssize_t n, i
 	} else {
 		/* Some error on accept that we couldn't actually handle. */
 		BOOL ok;
-		DWORD transfer = 0, flags=0;
+		DWORD transfer = 0, flags = 0;
 		event_sock_warn(as->s, "Unexpected error on AcceptEx");
-		ok = WSAGetOverlappedResult(as->s, &o->overlapped,
-		    &transfer, FALSE, &flags);
+		ok = WSAGetOverlappedResult(
+			as->s, &o->overlapped, &transfer, FALSE, &flags);
 		if (ok) {
 			/* well, that was confusing! */
 			as->error = 1;
 		} else {
 			as->error = WSAGetLastError();
 		}
-		event_deferred_cb_schedule_(
-			as->lev->event_base,
-			&as->deferred);
+		event_deferred_cb_schedule_(as->lev->event_base, &as->deferred);
 		LeaveCriticalSection(&as->lock);
 	}
 	UNLOCK(&as->lev->base);
@@ -717,7 +728,7 @@ iocp_listener_enable(struct evconnlistener *lev)
 {
 	int i;
 	struct evconnlistener_iocp *lev_iocp =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
 
 	LOCK(lev);
 	iocp_listener_event_add(lev_iocp);
@@ -739,7 +750,7 @@ iocp_listener_disable_impl(struct evconnlistener *lev, int shutdown)
 {
 	int i;
 	struct evconnlistener_iocp *lev_iocp =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
 
 	LOCK(lev);
 	iocp_listener_event_del(lev_iocp);
@@ -766,53 +777,47 @@ iocp_listener_disable_impl(struct evconnlistener *lev, int shutdown)
 static int
 iocp_listener_disable(struct evconnlistener *lev)
 {
-	return iocp_listener_disable_impl(lev,0);
+	return iocp_listener_disable_impl(lev, 0);
 }
 
 static void
 iocp_listener_destroy(struct evconnlistener *lev)
 {
 	struct evconnlistener_iocp *lev_iocp =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
 
-	if (! lev_iocp->shutting_down) {
+	if (!lev_iocp->shutting_down) {
 		lev_iocp->shutting_down = 1;
-		iocp_listener_disable_impl(lev,1);
+		iocp_listener_disable_impl(lev, 1);
 	}
-
 }
 
 static evutil_socket_t
 iocp_listener_getfd(struct evconnlistener *lev)
 {
 	struct evconnlistener_iocp *lev_iocp =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
 	return lev_iocp->fd;
 }
 static struct event_base *
 iocp_listener_getbase(struct evconnlistener *lev)
 {
 	struct evconnlistener_iocp *lev_iocp =
-	    EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
+		EVUTIL_UPCAST(lev, struct evconnlistener_iocp, base);
 	return lev_iocp->event_base;
 }
 
 static const struct evconnlistener_ops evconnlistener_iocp_ops = {
-	iocp_listener_enable,
-	iocp_listener_disable,
-	iocp_listener_destroy,
+	iocp_listener_enable, iocp_listener_disable, iocp_listener_destroy,
 	iocp_listener_destroy, /* shutdown */
-	iocp_listener_getfd,
-	iocp_listener_getbase
-};
+	iocp_listener_getfd, iocp_listener_getbase};
 
 /* XXX define some way to override this. */
 #define N_SOCKETS_PER_LISTENER 4
 
 struct evconnlistener *
-evconnlistener_new_async(struct event_base *base,
-    evconnlistener_cb cb, void *ptr, unsigned flags, int backlog,
-    evutil_socket_t fd)
+evconnlistener_new_async(struct event_base *base, evconnlistener_cb cb,
+	void *ptr, unsigned flags, int backlog, evutil_socket_t fd)
 {
 	struct sockaddr_storage ss;
 	int socklen = sizeof(ss);
@@ -832,7 +837,7 @@ evconnlistener_new_async(struct event_base *base,
 		if (listen(fd, 128) < 0)
 			goto err;
 	}
-	if (getsockname(fd, (struct sockaddr*)&ss, &socklen)) {
+	if (getsockname(fd, (struct sockaddr *)&ss, &socklen)) {
 		event_sock_warn(fd, "getsockname");
 		goto err;
 	}
@@ -859,8 +864,8 @@ evconnlistener_new_async(struct event_base *base,
 	EVTHREAD_ALLOC_LOCK(lev->base.lock, EVTHREAD_LOCKTYPE_RECURSIVE);
 
 	lev->n_accepting = N_SOCKETS_PER_LISTENER;
-	lev->accepting = mm_calloc(lev->n_accepting,
-	    sizeof(struct accepting_socket *));
+	lev->accepting =
+		mm_calloc(lev->n_accepting, sizeof(struct accepting_socket *));
 	if (!lev->accepting) {
 		event_warn("calloc");
 		goto err_delete_lock;

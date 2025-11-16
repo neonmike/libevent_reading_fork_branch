@@ -62,20 +62,34 @@
 
 static void bufferevent_cancel_all_(struct bufferevent *bev);
 static void bufferevent_finalize_cb_(struct event_callback *evcb, void *arg_);
-
+// 暂停临时读取
 void
-bufferevent_suspend_read_(struct bufferevent *bufev, bufferevent_suspend_flags what)
+// 函数作用：暂停 bufferevent 的读操作，可以按类型暂停（如普通读或高优先级事件）
+bufferevent_suspend_read_(
+	struct bufferevent *bufev,               // 目标 bufferevent 对象
+    bufferevent_suspend_flags what)          // 指定要暂停的读类型（标志位）
 {
+	// 将公共 bufferevent 转换为私有结构，包含更多内部状态
 	struct bufferevent_private *bufev_private = BEV_UPCAST(bufev);
+
+	// 上锁，保证多线程访问时 buf 的状态修改是原子操作
 	BEV_LOCK(bufev);
+
+	// 如果当前没有被暂停，则调用底层操作 disable 停止读事件
 	if (!bufev_private->read_suspended)
 		bufev->be_ops->disable(bufev, EV_READ);
-	bufev_private->read_suspended |= what;
+
+	// 更新私有结构的暂停状态，将指定标志位置位
+	bufev_private->read_suspended |= what; 
+
+	// 解锁，允许其他线程访问 bufferevent
 	BEV_UNLOCK(bufev);
 }
 
+// 允许读
 void
-bufferevent_unsuspend_read_(struct bufferevent *bufev, bufferevent_suspend_flags what)
+bufferevent_unsuspend_read_(
+	struct bufferevent *bufev, bufferevent_suspend_flags what)
 {
 	struct bufferevent_private *bufev_private = BEV_UPCAST(bufev);
 	BEV_LOCK(bufev);
@@ -86,7 +100,8 @@ bufferevent_unsuspend_read_(struct bufferevent *bufev, bufferevent_suspend_flags
 }
 
 void
-bufferevent_suspend_write_(struct bufferevent *bufev, bufferevent_suspend_flags what)
+bufferevent_suspend_write_(
+	struct bufferevent *bufev, bufferevent_suspend_flags what)
 {
 	struct bufferevent_private *bufev_private = BEV_UPCAST(bufev);
 	BEV_LOCK(bufev);
@@ -97,7 +112,8 @@ bufferevent_suspend_write_(struct bufferevent *bufev, bufferevent_suspend_flags 
 }
 
 void
-bufferevent_unsuspend_write_(struct bufferevent *bufev, bufferevent_suspend_flags what)
+bufferevent_unsuspend_write_(
+	struct bufferevent *bufev, bufferevent_suspend_flags what)
 {
 	struct bufferevent_private *bufev_private = BEV_UPCAST(bufev);
 	BEV_LOCK(bufev);
@@ -118,24 +134,35 @@ bufferevent_unsuspend_write_(struct bufferevent *bufev, bufferevent_suspend_flag
  * - when the data had been added to it
  * - when the data had been drained from it (user specified read callback)
  */
-static void bufferevent_inbuf_wm_check(struct bufferevent *bev)
+static void
+bufferevent_inbuf_wm_check(struct bufferevent *bev)
 {
+    // 1. 如果没有设置读高水位线(high watermark)，直接返回
+    //    意思是没有流控阈值，不需要做检查
 	if (!bev->wm_read.high)
 		return;
+    // 2. 如果读事件未启用，也直接返回
+    //    说明当前 bufferevent 不会响应读事件，无需调度回调
 	if (!(bev->enabled & EV_READ))
 		return;
+    // 3. 如果输入缓冲区的长度还没达到高水位线，也返回
+    //    意思是数据量还没超出阈值，不触发特殊调度
 	if (evbuffer_get_length(bev->input) < bev->wm_read.high)
 		return;
-
+    // 4. 调度读回调（read callback）
+    //    BEV_OPT_DEFER_CALLBACKS 表示延迟触发回调，
+    //    避免递归调用或重复调度
 	bufferevent_trigger(bev, EV_READ, BEV_OPT_DEFER_CALLBACKS);
 }
 
+
 /* Callback to implement watermarks on the input buffer.  Only enabled
  * if the watermark is set. */
+
+/* 输入缓冲区水位线的回调函数。只有在设置了水位线时才会启用。 */
 static void
-bufferevent_inbuf_wm_cb(struct evbuffer *buf,
-    const struct evbuffer_cb_info *cbinfo,
-    void *arg)
+bufferevent_inbuf_wm_cb(
+	struct evbuffer *buf, const struct evbuffer_cb_info *cbinfo, void *arg)
 {
 	struct bufferevent *bufev = arg;
 	size_t size;
@@ -143,11 +170,11 @@ bufferevent_inbuf_wm_cb(struct evbuffer *buf,
 	size = evbuffer_get_length(buf);
 
 	if (size >= bufev->wm_read.high)
-		bufferevent_wm_suspend_read(bufev);
+		bufferevent_wm_suspend_read(bufev); // 水位线过高了，暂停读取数据
 	else
 		bufferevent_wm_unsuspend_read(bufev);
 }
-
+// 处理延迟回调（deferred callbacks）
 static void
 bufferevent_run_deferred_callbacks_locked(struct event_callback *cb, void *arg)
 {
@@ -156,7 +183,7 @@ bufferevent_run_deferred_callbacks_locked(struct event_callback *cb, void *arg)
 
 	BEV_LOCK(bufev);
 	if ((bufev_private->eventcb_pending & BEV_EVENT_CONNECTED) &&
-	    bufev->errorcb) {
+		bufev->errorcb) {
 		/* The "connected" happened before any reads or writes, so
 		   send it first. */
 		bufev_private->eventcb_pending &= ~BEV_EVENT_CONNECTED;
@@ -181,19 +208,24 @@ bufferevent_run_deferred_callbacks_locked(struct event_callback *cb, void *arg)
 	}
 	bufferevent_decref_and_unlock_(bufev);
 }
-
+// 未上锁的延迟回调
 static void
-bufferevent_run_deferred_callbacks_unlocked(struct event_callback *cb, void *arg)
+bufferevent_run_deferred_callbacks_unlocked(
+	struct event_callback *cb, void *arg)
 {
 	struct bufferevent_private *bufev_private = arg;
 	struct bufferevent *bufev = &bufev_private->bev;
 
 	BEV_LOCK(bufev);
-#define UNLOCKED(stmt) \
-	do { BEV_UNLOCK(bufev); stmt; BEV_LOCK(bufev); } while(0)
+#define UNLOCKED(stmt)     \
+	do {                   \
+		BEV_UNLOCK(bufev); \
+		stmt;              \
+		BEV_LOCK(bufev);   \
+	} while (0)
 
 	if ((bufev_private->eventcb_pending & BEV_EVENT_CONNECTED) &&
-	    bufev->errorcb) {
+		bufev->errorcb) {
 		/* The "connected" happened before any reads or writes, so
 		   send it first. */
 		bufferevent_event_cb errorcb = bufev->errorcb;
@@ -222,37 +254,36 @@ bufferevent_run_deferred_callbacks_unlocked(struct event_callback *cb, void *arg
 		bufev_private->eventcb_pending = 0;
 		bufev_private->errno_pending = 0;
 		EVUTIL_SET_SOCKET_ERROR(err);
-		UNLOCKED(errorcb(bufev,what,cbarg));
+		UNLOCKED(errorcb(bufev, what, cbarg));
 	}
 	bufferevent_decref_and_unlock_(bufev);
 #undef UNLOCKED
 }
 
-#define SCHEDULE_DEFERRED(bevp)						\
-	do {								\
-		if (event_deferred_cb_schedule_(			\
-			    (bevp)->bev.ev_base,			\
-			&(bevp)->deferred))				\
-			bufferevent_incref_(&(bevp)->bev);		\
+#define SCHEDULE_DEFERRED(bevp)                          \
+	do {                                                 \
+		if (event_deferred_cb_schedule_(                 \
+				(bevp)->bev.ev_base, &(bevp)->deferred)) \
+			bufferevent_incref_(&(bevp)->bev);           \
 	} while (0)
 
-
+// 执行读
 void
 bufferevent_run_readcb_(struct bufferevent *bufev, int options)
 {
 	/* Requires that we hold the lock and a reference */
-	struct bufferevent_private *p = BEV_UPCAST(bufev);
+	struct bufferevent_private *p = BEV_UPCAST(bufev);//
 	if (bufev->readcb == NULL)
 		return;
-	if ((p->options|options) & BEV_OPT_DEFER_CALLBACKS) {
+	if ((p->options | options) & BEV_OPT_DEFER_CALLBACKS) {
 		p->readcb_pending = 1;
 		SCHEDULE_DEFERRED(p);
 	} else {
-		bufev->readcb(bufev, bufev->cbarg);
+		bufev->readcb(bufev, bufev->cbarg);// 直接读
 		bufferevent_inbuf_wm_check(bufev);
 	}
 }
-
+// 运行写
 void
 bufferevent_run_writecb_(struct bufferevent *bufev, int options)
 {
@@ -260,27 +291,25 @@ bufferevent_run_writecb_(struct bufferevent *bufev, int options)
 	struct bufferevent_private *p = BEV_UPCAST(bufev);
 	if (bufev->writecb == NULL)
 		return;
-	if ((p->options|options) & BEV_OPT_DEFER_CALLBACKS) {
+	if ((p->options | options) & BEV_OPT_DEFER_CALLBACKS) {
 		p->writecb_pending = 1;
 		SCHEDULE_DEFERRED(p);
 	} else {
-		bufev->writecb(bufev, bufev->cbarg);
+		bufev->writecb(bufev, bufev->cbarg);// 写
 	}
 }
 
-#define BEV_TRIG_ALL_OPTS (			\
-		BEV_TRIG_IGNORE_WATERMARKS|	\
-		BEV_TRIG_DEFER_CALLBACKS	\
-	)
-
+#define BEV_TRIG_ALL_OPTS \
+	(BEV_TRIG_IGNORE_WATERMARKS | BEV_TRIG_DEFER_CALLBACKS)
+// 触发函数
 void
 bufferevent_trigger(struct bufferevent *bufev, short iotype, int options)
 {
 	bufferevent_incref_and_lock_(bufev);
-	bufferevent_trigger_nolock_(bufev, iotype, options&BEV_TRIG_ALL_OPTS);
+	bufferevent_trigger_nolock_(bufev, iotype, options & BEV_TRIG_ALL_OPTS);
 	bufferevent_decref_and_unlock_(bufev);
 }
-
+// 事件回调 errorcb
 void
 bufferevent_run_eventcb_(struct bufferevent *bufev, short what, int options)
 {
@@ -288,7 +317,7 @@ bufferevent_run_eventcb_(struct bufferevent *bufev, short what, int options)
 	struct bufferevent_private *p = BEV_UPCAST(bufev);
 	if (bufev->errorcb == NULL)
 		return;
-	if ((p->options|options) & BEV_OPT_DEFER_CALLBACKS) {
+	if ((p->options | options) & BEV_OPT_DEFER_CALLBACKS) {
 		p->eventcb_pending |= what;
 		p->errno_pending = EVUTIL_SOCKET_ERROR();
 		SCHEDULE_DEFERRED(p);
@@ -296,20 +325,19 @@ bufferevent_run_eventcb_(struct bufferevent *bufev, short what, int options)
 		bufev->errorcb(bufev, what, bufev->cbarg);
 	}
 }
-
+// 触发事件
 void
 bufferevent_trigger_event(struct bufferevent *bufev, short what, int options)
 {
 	bufferevent_incref_and_lock_(bufev);
-	bufferevent_run_eventcb_(bufev, what, options&BEV_TRIG_ALL_OPTS);
+	bufferevent_run_eventcb_(bufev, what, options & BEV_TRIG_ALL_OPTS);
 	bufferevent_decref_and_unlock_(bufev);
 }
 
 int
 bufferevent_init_common_(struct bufferevent_private *bufev_private,
-    struct event_base *base,
-    const struct bufferevent_ops *ops,
-    enum bufferevent_options options)
+	struct event_base *base, const struct bufferevent_ops *ops,
+	enum bufferevent_options options)
 {
 	struct bufferevent *bufev = &bufev_private->bev;
 
@@ -348,8 +376,8 @@ bufferevent_init_common_(struct bufferevent_private *bufev_private,
 			goto err;
 	}
 #endif
-	if ((options & (BEV_OPT_DEFER_CALLBACKS|BEV_OPT_UNLOCK_CALLBACKS))
-	    == BEV_OPT_UNLOCK_CALLBACKS) {
+	if ((options & (BEV_OPT_DEFER_CALLBACKS | BEV_OPT_UNLOCK_CALLBACKS)) ==
+		BEV_OPT_UNLOCK_CALLBACKS) {
 		event_warnx("UNLOCK_CALLBACKS requires DEFER_CALLBACKS");
 		goto err;
 	}
@@ -386,9 +414,8 @@ err:
 }
 
 void
-bufferevent_setcb(struct bufferevent *bufev,
-    bufferevent_data_cb readcb, bufferevent_data_cb writecb,
-    bufferevent_event_cb eventcb, void *cbarg)
+bufferevent_setcb(struct bufferevent *bufev, bufferevent_data_cb readcb,
+	bufferevent_data_cb writecb, bufferevent_event_cb eventcb, void *cbarg)
 {
 	BEV_LOCK(bufev);
 
@@ -401,11 +428,9 @@ bufferevent_setcb(struct bufferevent *bufev,
 }
 
 void
-bufferevent_getcb(struct bufferevent *bufev,
-    bufferevent_data_cb *readcb_ptr,
-    bufferevent_data_cb *writecb_ptr,
-    bufferevent_event_cb *eventcb_ptr,
-    void **cbarg_ptr)
+bufferevent_getcb(struct bufferevent *bufev, bufferevent_data_cb *readcb_ptr,
+	bufferevent_data_cb *writecb_ptr, bufferevent_event_cb *eventcb_ptr,
+	void **cbarg_ptr)
 {
 	BEV_LOCK(bufev);
 	if (readcb_ptr)
@@ -438,6 +463,7 @@ bufferevent_get_base(struct bufferevent *bufev)
 	return bufev->ev_base;
 }
 
+// 优先级
 int
 bufferevent_get_priority(const struct bufferevent *bufev)
 {
@@ -481,31 +507,40 @@ bufferevent_read_buffer(struct bufferevent *bufev, struct evbuffer *buf)
 int
 bufferevent_enable(struct bufferevent *bufev, short event)
 {
-	struct bufferevent_private *bufev_private = BEV_UPCAST(bufev);
-	short impl_events = event;
-	int r = 0;
+	struct bufferevent_private *bufev_private =
+		BEV_UPCAST(bufev);	   // 将 bufferevent 对象转换为其私有结构
+	short impl_events = event; // 保存要启用的事件类型
+	int r = 0;				   // 初始化返回值
 
+	// 增加 bufferevent 引用计数并加锁，确保线程安全
 	bufferevent_incref_and_lock_(bufev);
-	if (bufev_private->read_suspended)
-		impl_events &= ~EV_READ;
-	if (bufev_private->write_suspended)
-		impl_events &= ~EV_WRITE;
 
+	// 检查是否暂停了读取或写入操作，如果暂停了，禁用对应的事件
+	if (bufev_private->read_suspended)
+		impl_events &= ~EV_READ; // 如果读取被暂停，则移除 EV_READ 事件
+	if (bufev_private->write_suspended)
+		impl_events &= ~EV_WRITE; // 如果写入被暂停，则移除 EV_WRITE 事件
+
+	// 启用事件：将事件类型添加到 bufev 的 enabled 字段中
 	bufev->enabled |= event;
 
+	// 如果需要启用的事件不为 0，调用具体的 enable 操作
 	if (impl_events && bufev->be_ops->enable(bufev, impl_events) < 0)
-		r = -1;
+		r = -1; // 如果 enable 操作失败，设置返回值为 -1
+
+	// 如果操作失败，打印调试信息
 	if (r)
 		event_debug(("%s: cannot enable 0x%hx on %p", __func__, event, bufev));
 
+	// 减少 bufferevent 引用计数并解锁
 	bufferevent_decref_and_unlock_(bufev);
-	return r;
+
+	return r; // 返回操作结果
 }
 
 int
 bufferevent_set_timeouts(struct bufferevent *bufev,
-			 const struct timeval *tv_read,
-			 const struct timeval *tv_write)
+	const struct timeval *tv_read, const struct timeval *tv_write)
 {
 	int r = 0;
 	BEV_LOCK(bufev);
@@ -530,8 +565,8 @@ bufferevent_set_timeouts(struct bufferevent *bufev,
 
 /* Obsolete; use bufferevent_set_timeouts */
 void
-bufferevent_settimeout(struct bufferevent *bufev,
-		       int timeout_read, int timeout_write)
+bufferevent_settimeout(
+	struct bufferevent *bufev, int timeout_read, int timeout_write)
 {
 	struct timeval tv_read, tv_write;
 	struct timeval *ptv_read = NULL, *ptv_write = NULL;
@@ -551,7 +586,7 @@ bufferevent_settimeout(struct bufferevent *bufev,
 	bufferevent_set_timeouts(bufev, ptv_read, ptv_write);
 }
 
-
+// 强制关闭时间
 int
 bufferevent_disable_hard_(struct bufferevent *bufev, short event)
 {
@@ -591,8 +626,8 @@ bufferevent_disable(struct bufferevent *bufev, short event)
  */
 
 void
-bufferevent_setwatermark(struct bufferevent *bufev, short events,
-    size_t lowmark, size_t highmark)
+bufferevent_setwatermark(
+	struct bufferevent *bufev, short events, size_t lowmark, size_t highmark)
 {
 	struct bufferevent_private *bufev_private = BEV_UPCAST(bufev);
 
@@ -612,14 +647,12 @@ bufferevent_setwatermark(struct bufferevent *bufev, short events,
 			   suspend/bufferevent_wm_unsuspend. */
 
 			if (bufev_private->read_watermarks_cb == NULL) {
-				bufev_private->read_watermarks_cb =
-				    evbuffer_add_cb(bufev->input,
-						    bufferevent_inbuf_wm_cb,
-						    bufev);
+				bufev_private->read_watermarks_cb = evbuffer_add_cb(
+					bufev->input, bufferevent_inbuf_wm_cb, bufev);
 			}
 			evbuffer_cb_set_flags(bufev->input,
-				      bufev_private->read_watermarks_cb,
-				      EVBUFFER_CB_ENABLED|EVBUFFER_CB_NODEFER);
+				bufev_private->read_watermarks_cb,
+				EVBUFFER_CB_ENABLED | EVBUFFER_CB_NODEFER);
 
 			if (evbuffer_get_length(bufev->input) >= highmark)
 				bufferevent_wm_suspend_read(bufev);
@@ -629,8 +662,7 @@ bufferevent_setwatermark(struct bufferevent *bufev, short events,
 			/* There is now no high-water mark for read. */
 			if (bufev_private->read_watermarks_cb)
 				evbuffer_cb_clear_flags(bufev->input,
-				    bufev_private->read_watermarks_cb,
-				    EVBUFFER_CB_ENABLED);
+					bufev_private->read_watermarks_cb, EVBUFFER_CB_ENABLED);
 			bufferevent_wm_unsuspend_read(bufev);
 		}
 	}
@@ -638,8 +670,8 @@ bufferevent_setwatermark(struct bufferevent *bufev, short events,
 }
 
 int
-bufferevent_getwatermark(struct bufferevent *bufev, short events,
-    size_t *lowmark, size_t *highmark)
+bufferevent_getwatermark(
+	struct bufferevent *bufev, short events, size_t *lowmark, size_t *highmark)
 {
 	if (events == EV_WRITE) {
 		BEV_LOCK(bufev);
@@ -664,9 +696,8 @@ bufferevent_getwatermark(struct bufferevent *bufev, short events,
 }
 
 int
-bufferevent_flush(struct bufferevent *bufev,
-    short iotype,
-    enum bufferevent_flush_mode mode)
+bufferevent_flush(
+	struct bufferevent *bufev, short iotype, enum bufferevent_flush_mode mode)
 {
 	int r = -1;
 	BEV_LOCK(bufev);
@@ -731,11 +762,13 @@ bufferevent_decref_and_unlock_(struct bufferevent *bufev)
 		if (event_initialized(e))
 			cbs[n_cbs++] = &e->ev_evcallback;
 	}
-	n_cbs += evbuffer_get_callbacks_(bufev->input, cbs+n_cbs, MAX_CBS-n_cbs);
-	n_cbs += evbuffer_get_callbacks_(bufev->output, cbs+n_cbs, MAX_CBS-n_cbs);
+	n_cbs +=
+		evbuffer_get_callbacks_(bufev->input, cbs + n_cbs, MAX_CBS - n_cbs);
+	n_cbs +=
+		evbuffer_get_callbacks_(bufev->output, cbs + n_cbs, MAX_CBS - n_cbs);
 
-	event_callback_finalize_many_(bufev->ev_base, n_cbs, cbs,
-	    bufferevent_finalize_cb_);
+	event_callback_finalize_many_(
+		bufev->ev_base, n_cbs, cbs, bufferevent_finalize_cb_);
 
 #undef MAX_CBS
 	BEV_UNLOCK(bufev);
@@ -766,7 +799,7 @@ bufferevent_finalize_cb_(struct event_callback *evcb, void *arg_)
 
 	if (bufev_private->rate_limiting) {
 		if (bufev_private->rate_limiting->group)
-			bufferevent_remove_from_rate_limit_group_internal_(bufev,0);
+			bufferevent_remove_from_rate_limit_group_internal_(bufev, 0);
 		mm_free(bufev_private->rate_limiting);
 		bufev_private->rate_limiting = NULL;
 	}
@@ -775,11 +808,10 @@ bufferevent_finalize_cb_(struct event_callback *evcb, void *arg_)
 	BEV_UNLOCK(bufev);
 
 	if (bufev_private->own_lock)
-		EVTHREAD_FREE_LOCK(bufev_private->lock,
-		    EVTHREAD_LOCKTYPE_RECURSIVE);
+		EVTHREAD_FREE_LOCK(bufev_private->lock, EVTHREAD_LOCKTYPE_RECURSIVE);
 
 	/* Free the actual allocated memory. */
-	mm_free(((char*)bufev) - bufev->be_ops->mem_offset);
+	mm_free(((char *)bufev) - bufev->be_ops->mem_offset);
 
 	/* Release the reference to underlying now that we no longer need the
 	 * reference to it.  We wait this long mainly in case our lock is
@@ -871,7 +903,8 @@ bufferevent_setfd(struct bufferevent *bev, evutil_socket_t fd)
 	if (bev->be_ops->ctrl)
 		res = bev->be_ops->ctrl(bev, BEV_CTRL_SET_FD, &d);
 	if (res)
-		event_debug(("%s: cannot set fd for %p to "EV_SOCK_FMT, __func__, bev, fd));
+		event_debug(
+			("%s: cannot set fd for %p to " EV_SOCK_FMT, __func__, bev, fd));
 	BEV_UNLOCK(bev);
 	return res;
 }
@@ -888,7 +921,7 @@ bufferevent_getfd(struct bufferevent *bev)
 	if (res)
 		event_debug(("%s: cannot get fd for %p", __func__, bev));
 	BEV_UNLOCK(bev);
-	return (res<0) ? -1 : d.fd;
+	return (res < 0) ? -1 : d.fd;
 }
 
 enum bufferevent_options
@@ -935,7 +968,7 @@ bufferevent_get_underlying(struct bufferevent *bev)
 	if (bev->be_ops->ctrl)
 		res = bev->be_ops->ctrl(bev, BEV_CTRL_GET_UNDERLYING, &d);
 	BEV_UNLOCK(bev);
-	return (res<0) ? NULL : d.ptr;
+	return (res < 0) ? NULL : d.ptr;
 }
 
 static void
@@ -944,7 +977,7 @@ bufferevent_generic_read_timeout_cb(evutil_socket_t fd, short event, void *ctx)
 	struct bufferevent *bev = ctx;
 	bufferevent_incref_and_lock_(bev);
 	bufferevent_disable(bev, EV_READ);
-	bufferevent_run_eventcb_(bev, BEV_EVENT_TIMEOUT|BEV_EVENT_READING, 0);
+	bufferevent_run_eventcb_(bev, BEV_EVENT_TIMEOUT | BEV_EVENT_READING, 0);
 	bufferevent_decref_and_unlock_(bev);
 }
 static void
@@ -953,7 +986,7 @@ bufferevent_generic_write_timeout_cb(evutil_socket_t fd, short event, void *ctx)
 	struct bufferevent *bev = ctx;
 	bufferevent_incref_and_lock_(bev);
 	bufferevent_disable(bev, EV_WRITE);
-	bufferevent_run_eventcb_(bev, BEV_EVENT_TIMEOUT|BEV_EVENT_WRITING, 0);
+	bufferevent_run_eventcb_(bev, BEV_EVENT_TIMEOUT | BEV_EVENT_WRITING, 0);
 	bufferevent_decref_and_unlock_(bev);
 }
 
@@ -961,9 +994,9 @@ void
 bufferevent_init_generic_timeout_cbs_(struct bufferevent *bev)
 {
 	event_assign(&bev->ev_read, bev->ev_base, -1, EV_FINALIZE,
-	    bufferevent_generic_read_timeout_cb, bev);
+		bufferevent_generic_read_timeout_cb, bev);
 	event_assign(&bev->ev_write, bev->ev_base, -1, EV_FINALIZE,
-	    bufferevent_generic_write_timeout_cb, bev);
+		bufferevent_generic_write_timeout_cb, bev);
 }
 
 int
@@ -971,16 +1004,16 @@ bufferevent_generic_adj_timeouts_(struct bufferevent *bev)
 {
 	const short enabled = bev->enabled;
 	struct bufferevent_private *bev_p = BEV_UPCAST(bev);
-	int r1=0, r2=0;
+	int r1 = 0, r2 = 0;
 	if ((enabled & EV_READ) && !bev_p->read_suspended &&
-	    evutil_timerisset(&bev->timeout_read))
+		evutil_timerisset(&bev->timeout_read))
 		r1 = event_add(&bev->ev_read, &bev->timeout_read);
 	else
 		r1 = event_del(&bev->ev_read);
 
 	if ((enabled & EV_WRITE) && !bev_p->write_suspended &&
-	    evutil_timerisset(&bev->timeout_write) &&
-	    evbuffer_get_length(bev->output))
+		evutil_timerisset(&bev->timeout_write) &&
+		evbuffer_get_length(bev->output))
 		r2 = event_add(&bev->ev_write, &bev->timeout_write);
 	else
 		r2 = event_del(&bev->ev_write);
@@ -995,8 +1028,8 @@ bufferevent_generic_adj_existing_timeouts_(struct bufferevent *bev)
 	int r = 0;
 	if (event_pending(&bev->ev_read, EV_READ, NULL)) {
 		if (evutil_timerisset(&bev->timeout_read)) {
-			    if (bufferevent_add_event_(&bev->ev_read, &bev->timeout_read) < 0)
-				    r = -1;
+			if (bufferevent_add_event_(&bev->ev_read, &bev->timeout_read) < 0)
+				r = -1;
 		} else {
 			event_remove_timer(&bev->ev_read);
 		}
